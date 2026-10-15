@@ -1,0 +1,1510 @@
+// Student Socratic Interface Logic
+const StudentApp = {
+  sessionId: 'sess_' + Math.random().toString(36).substring(2, 10),
+  studentName: 'Siswa Merdeka',
+  currentFase: 'fase_d',
+  currentTopicId: 'fase_d_plsv',
+  currentTopicName: 'Persamaan Linear Satu Variabel (PLSV)',
+  scaffoldingLevel: 'adaptive',
+  messages: [],
+  fasesData: {},
+  isStreaming: false,
+  activeProblemCategory: 'all',
+
+  // Whiteboard properties
+  whiteboardCanvas: null,
+  whiteboardCtx: null,
+  isDrawing: false,
+  isEraser: false,
+  penColor: '#1d4ed8',
+  penSize: 3,
+
+  async init() {
+    // 1. Initialize or restore session ID from localStorage
+    const savedSession = localStorage.getItem('guru_sobat_session_id');
+    if (savedSession) {
+      this.sessionId = savedSession;
+    } else {
+      localStorage.setItem('guru_sobat_session_id', this.sessionId);
+    }
+
+    try {
+      this.initWhiteboard();
+    } catch (e) { console.error("Whiteboard init error:", e); }
+
+    try {
+      this.bindEvents();
+    } catch (e) { console.error("Bind events error:", e); }
+
+    try {
+      this.initMathSymbolDock();
+    } catch (e) { console.error("Math symbol dock error:", e); }
+
+    try {
+      await this.loadCurriculum();
+    } catch (e) { console.error("Curriculum load error:", e); }
+
+    try {
+      await this.restoreSessionHistory();
+    } catch (e) {
+      console.error("Session restore error:", e);
+      this.addWelcomeMessage();
+    }
+
+    this.updateSessionsCountBadge();
+  },
+
+  async loadCurriculum() {
+    try {
+      const res = await fetch('/api/curriculum/fases');
+      if (!res.ok) throw new Error("Gagal mengambil data kurikulum");
+      this.fasesData = await res.json();
+      this.renderFaseDropdown();
+      this.updateTopics();
+    } catch (e) {
+      console.error("Curriculum load error:", e);
+    }
+  },
+
+  renderFaseDropdown() {
+    const selector = document.getElementById('fase-select');
+    if (!selector) return;
+
+    if (selector.value && this.fasesData[selector.value]) {
+      this.currentFase = selector.value;
+    }
+
+    selector.innerHTML = '';
+    const icons = {
+      fase_a: '🐣',
+      fase_b: '🎒',
+      fase_c: '📐',
+      fase_d: '⚡',
+      fase_e: '🚀',
+      fase_f: '🎓'
+    };
+
+    for (const [key, val] of Object.entries(this.fasesData)) {
+      const opt = document.createElement('option');
+      opt.value = key;
+      const ico = icons[key] || '📚';
+      opt.textContent = `${ico} ${val.code} (${val.grades})`;
+      if (key === this.currentFase) opt.selected = true;
+      selector.appendChild(opt);
+    }
+  },
+
+  updateTopics() {
+    const faseObj = this.fasesData[this.currentFase];
+    const topicSelect = document.getElementById('topic-select');
+    if (!faseObj || !topicSelect) return;
+
+    topicSelect.innerHTML = '';
+    let found = false;
+    faseObj.topics.forEach((t, idx) => {
+      const opt = document.createElement('option');
+      opt.value = t.id;
+      opt.textContent = t.name;
+      if (t.id === this.currentTopicId) {
+        opt.selected = true;
+        found = true;
+      }
+      topicSelect.appendChild(opt);
+    });
+
+    if (!found && faseObj.topics.length > 0) {
+      this.currentTopicId = faseObj.topics[0].id;
+      this.currentTopicName = faseObj.topics[0].name;
+      if (topicSelect.options.length > 0) topicSelect.selectedIndex = 0;
+    } else {
+      const activeT = faseObj.topics.find(t => t.id === this.currentTopicId);
+      if (activeT) this.currentTopicName = activeT.name;
+    }
+
+    this.updateRibbon();
+    this.renderProblemBank();
+  },
+
+  renderProblemBank() {
+    const faseObj = this.fasesData[this.currentFase];
+    const sampleChips = document.getElementById('sample-chips-container');
+    if (!faseObj || !sampleChips) return;
+
+    sampleChips.innerHTML = '';
+
+    // Find active topic
+    const activeTopic = faseObj.topics.find(t => t.id === this.currentTopicId) || faseObj.topics[0];
+    if (!activeTopic) return;
+
+    const allProblems = activeTopic.problems && activeTopic.problems.length > 0
+      ? activeTopic.problems
+      : [{ level: 'Latihan', title: activeTopic.name, question: activeTopic.sample_problem, hint: 'Pahami apa yang diketahui dan apa yang ditanyakan.', category: 'reguler' }];
+
+    // Synchronize category filter buttons state
+    const cat = this.activeProblemCategory || 'all';
+    const filterBtns = document.querySelectorAll('#problem-category-filters .prob-filter-btn');
+    filterBtns.forEach(b => {
+      b.classList.toggle('active', (b.dataset.category || 'all') === cat);
+    });
+
+    // Filter by activeProblemCategory
+    let filteredProblems = allProblems;
+    if (cat === 'nusantara') {
+      filteredProblems = allProblems.filter(p => p.category === 'nusantara');
+    } else if (cat === 'akm') {
+      filteredProblems = allProblems.filter(p => p.category === 'akm');
+    } else if (cat === 'reguler') {
+      filteredProblems = allProblems.filter(p => !p.category || p.category === 'reguler');
+    }
+
+    // Header showing topic name & count
+    const topicHeading = document.createElement('div');
+    topicHeading.className = 'text-[11px] font-bold text-blue-800 bg-blue-50/90 px-3 py-1.5 rounded-xl border border-blue-100 flex items-center justify-between mb-2.5';
+    topicHeading.innerHTML = `
+      <span class="truncate">📖 ${activeTopic.name}</span>
+      <span class="text-[10px] text-slate-500 font-medium shrink-0 ml-1">${filteredProblems.length} latihan</span>
+    `;
+    sampleChips.appendChild(topicHeading);
+
+    if (filteredProblems.length === 0) {
+      const emptyCard = document.createElement('div');
+      emptyCard.className = 'p-4 text-center bg-slate-50 border border-slate-200/90 rounded-2xl text-xs text-slate-500 space-y-2';
+      emptyCard.innerHTML = `
+        <p class="font-medium text-slate-600">Belum ada latihan kategori ini untuk topik ini.</p>
+        <button type="button" class="btn-reset-cat inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-800 bg-white border border-blue-200 px-3 py-1 rounded-lg transition shadow-2xs cursor-pointer">
+          Tampilkan Semua Soal
+        </button>
+      `;
+      emptyCard.querySelector('.btn-reset-cat').addEventListener('click', () => {
+        this.activeProblemCategory = 'all';
+        const btns = document.querySelectorAll('#problem-category-filters .prob-filter-btn');
+        btns.forEach(b => b.classList.toggle('active', b.dataset.category === 'all'));
+        this.renderProblemBank();
+      });
+      sampleChips.appendChild(emptyCard);
+      this.renderMathInElement(topicHeading);
+      return;
+    }
+
+    filteredProblems.forEach((prob, idx) => {
+      const card = document.createElement('div');
+      let cardTypeClass = 'problem-card';
+      let badgeClass = 'bg-slate-100 text-slate-700 border-slate-200';
+      let badgeLabel = prob.level || 'Latihan';
+
+      if (prob.category === 'nusantara') {
+        cardTypeClass += ' problem-card-nusantara';
+        badgeClass = 'bg-amber-100 text-amber-900 border-amber-300';
+        badgeLabel = '🏛️ Nusantara';
+      } else if (prob.category === 'akm') {
+        cardTypeClass += ' problem-card-akm';
+        badgeClass = 'bg-teal-100 text-teal-900 border-teal-300';
+        badgeLabel = '📊 AKM Numerasi';
+      } else if (prob.level === 'Mudah') {
+        badgeClass = 'bg-emerald-50 text-emerald-800 border-emerald-200/90';
+      } else if (prob.level === 'Sedang') {
+        badgeClass = 'bg-blue-50 text-blue-800 border-blue-200/90';
+      } else if (prob.level === 'HOTS') {
+        badgeClass = 'bg-purple-50 text-purple-800 border-purple-200/90';
+      }
+
+      card.className = `${cardTypeClass} group text-left mb-2.5 cursor-pointer`;
+      const hintId = `hint_${this.currentTopicId}_${idx}`;
+
+      let extraContentHtml = '';
+      if (prob.category === 'nusantara' && prob.cultural_context) {
+        extraContentHtml = `
+          <div class="nusantara-context-box mb-2">
+            <strong class="text-amber-900 block mb-0.5 font-semibold">🏛️ Konteks Budaya Nusantara:</strong>
+            ${prob.cultural_context}
+          </div>
+        `;
+      } else if (prob.category === 'akm' && prob.akm_stimulus) {
+        extraContentHtml = `
+          <div class="akm-stimulus-box mb-2">
+            <strong class="text-teal-900 block mb-1 font-semibold">📑 Stimulus Data / Kasus:</strong>
+            ${prob.akm_stimulus}
+          </div>
+        `;
+      }
+
+      card.innerHTML = `
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeClass}">
+            ${badgeLabel}
+          </span>
+          <span class="text-[11px] font-semibold text-slate-700 truncate ml-1">${prob.title || 'Soal ' + (idx + 1)}</span>
+        </div>
+        ${extraContentHtml}
+        <p class="text-xs text-slate-700 leading-relaxed font-sans mb-2">${prob.question}</p>
+        
+        <div id="${hintId}" class="hidden text-[11px] text-amber-900 bg-amber-50/90 border border-amber-200/90 rounded-xl p-2.5 mb-2 leading-relaxed">
+          <strong>💡 Petunjuk Berpikir:</strong> ${prob.hint || 'Coba perhatikan variabel atau pola angkanya.'}
+        </div>
+
+        <div class="flex items-center justify-between pt-1.5 border-t border-slate-100 text-xs">
+          ${prob.hint ? `<button type="button" class="btn-toggle-hint text-[11px] text-slate-500 hover:text-amber-800 font-medium flex items-center gap-1 cursor-pointer" data-target="${hintId}">💡 Petunjuk</button>` : '<span></span>'}
+          <button type="button" class="btn-use-problem text-[11px] font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1 group-hover:translate-x-0.5 transition cursor-pointer">
+            Kerjakan &rarr;
+          </button>
+        </div>
+      `;
+
+      this.renderMathInElement(card);
+
+      // Bind hint toggle
+      const hintBtn = card.querySelector('.btn-toggle-hint');
+      if (hintBtn) {
+        hintBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const targetBox = card.querySelector(`#${hintId}`);
+          if (targetBox) targetBox.classList.toggle('hidden');
+        });
+      }
+
+      // Bind use problem
+      const actionBtn = card.querySelector('.btn-use-problem');
+      const clickAction = () => {
+        const input = document.getElementById('chat-input');
+        if (!input) return;
+        let questionPrompt = prob.question;
+        if (prob.category === 'akm' && prob.akm_stimulus) {
+          questionPrompt = `[Stimulus AKM Numerasi]\n${prob.akm_stimulus}\n\n[Pertanyaan]\n${prob.question}`;
+        } else if (prob.category === 'nusantara' && prob.cultural_context) {
+          questionPrompt = `[Konteks Etnomatematika Nusantara: ${prob.cultural_context}]\n\n${prob.question}`;
+        }
+        input.value = questionPrompt;
+        input.style.height = 'auto';
+        input.style.height = Math.min(input.scrollHeight, 200) + 'px';
+        input.focus({ preventScroll: true });
+
+        // Ensure page containers are never lifted or scrolled out of bounds
+        window.scrollTo(0, 0);
+        const main = document.querySelector('main');
+        if (main) main.scrollTop = 0;
+        const viewStudent = document.getElementById('view-student');
+        if (viewStudent) viewStudent.scrollTop = 0;
+
+        // Scroll chat stream container to latest message
+        const chatContainer = document.getElementById('chat-messages');
+        if (chatContainer) {
+          chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+      };
+      if (actionBtn) actionBtn.addEventListener('click', clickAction);
+      card.addEventListener('click', (e) => {
+        if (!e.target.closest('.btn-toggle-hint')) clickAction();
+      });
+
+      sampleChips.appendChild(card);
+    });
+
+    this.renderMathInElement(topicHeading);
+  },
+
+  updateRibbon() {
+    const ribbonFase = document.getElementById('ribbon-fase-badge');
+    const ribbonTopic = document.getElementById('ribbon-topic-name');
+    const faseObj = this.fasesData[this.currentFase];
+
+    if (ribbonFase && faseObj) {
+      ribbonFase.textContent = `${faseObj.code} (${faseObj.grades})`;
+    }
+    if (ribbonTopic) {
+      ribbonTopic.textContent = this.currentTopicName || 'Matematika';
+    }
+  },
+
+  async restoreSessionHistory() {
+    if (!this.sessionId) {
+      this.addWelcomeMessage();
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/chat/sessions/${this.sessionId}/messages`);
+      if (!res.ok) {
+        this.addWelcomeMessage();
+        return;
+      }
+
+      const data = await res.json();
+      const messages = data.messages || [];
+      const sessionInfo = data.session || {};
+
+      if (messages.length === 0) {
+        this.addWelcomeMessage();
+        return;
+      }
+
+      const streamInner = document.getElementById('chat-stream-inner');
+      if (streamInner) streamInner.innerHTML = '';
+      this.messages = [];
+
+      messages.forEach(msg => {
+        this.appendMessage(msg.role, msg.content, msg.has_guardrail_trigger);
+        this.messages.push({ role: msg.role, content: msg.content });
+      });
+
+      // Synchronize session's fase & topic with UI
+      if (sessionInfo.fase_id && this.fasesData[sessionInfo.fase_id]) {
+        this.currentFase = sessionInfo.fase_id;
+        const faseSelect = document.getElementById('fase-select');
+        if (faseSelect) faseSelect.value = sessionInfo.fase_id;
+        this.updateTopics();
+      }
+      if (sessionInfo.topic_id) {
+        this.currentTopicId = sessionInfo.topic_id;
+        const topicSelect = document.getElementById('topic-select');
+        if (topicSelect) topicSelect.value = sessionInfo.topic_id;
+        const opt = topicSelect ? topicSelect.options[topicSelect.selectedIndex] : null;
+        if (opt) this.currentTopicName = opt.textContent;
+        this.updateRibbon();
+        this.renderProblemBank();
+      }
+    } catch (e) {
+      console.warn("Could not restore session:", e);
+      this.addWelcomeMessage();
+    }
+  },
+
+  startNewSession() {
+    this.sessionId = 'sess_' + Math.random().toString(36).substring(2, 10);
+    localStorage.setItem('guru_sobat_session_id', this.sessionId);
+    const streamInner = document.getElementById('chat-stream-inner');
+    if (streamInner) streamInner.innerHTML = '';
+    this.messages = [];
+    this.addWelcomeMessage();
+    this.closeHistoryDrawer();
+    this.updateSessionsCountBadge();
+  },
+
+  toggleHistoryDrawer() {
+    const drawer = document.getElementById('history-drawer');
+    const wbPanel = document.getElementById('whiteboard-panel');
+    if (!drawer) return;
+
+    const willShow = drawer.classList.contains('hidden');
+    drawer.classList.toggle('hidden');
+
+    if (willShow) {
+      if (wbPanel && !wbPanel.classList.contains('hidden')) {
+        this.toggleWhiteboard();
+      }
+      this.loadHistorySessions();
+    }
+  },
+
+  closeHistoryDrawer() {
+    const drawer = document.getElementById('history-drawer');
+    if (drawer) drawer.classList.add('hidden');
+  },
+
+  async loadHistorySessions() {
+    const container = document.getElementById('history-sessions-list');
+    const totalCount = document.getElementById('history-total-count');
+    if (!container) return;
+
+    container.innerHTML = '<div class="text-xs text-slate-400 py-6 text-center animate-pulse">Memuat riwayat sesi...</div>';
+
+    try {
+      const res = await fetch('/api/chat/sessions');
+      if (!res.ok) throw new Error("Gagal mengambil riwayat sesi");
+      const sessions = await res.json();
+
+      if (totalCount) totalCount.textContent = `${sessions.length} sesi`;
+      this.updateSessionsCountBadge(sessions.length);
+
+      if (sessions.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 text-slate-400 text-xs">
+            <span class="text-3xl block mb-2">🌱</span>
+            Belum ada riwayat sesi tersimpan.<br/>Mulai diskusikan soal pertamamu!
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = '';
+      sessions.forEach(s => {
+        const isActive = s.session_id === this.sessionId;
+        const card = document.createElement('div');
+        card.className = `history-session-card ${isActive ? 'active-session' : ''}`;
+
+        let dateStr = '';
+        try {
+          const d = new Date(s.updated_at || s.created_at);
+          dateStr = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        } catch {
+          dateStr = s.updated_at || '';
+        }
+
+        const topicLabel = s.topic_id ? s.topic_id.replace(/^fase_[a-f]_/, '').replace(/_/g, ' ').toUpperCase() : 'Matematika';
+        const faseLabel = s.fase_id ? s.fase_id.toUpperCase().replace('_', ' ') : 'Fase D';
+        const snippet = (s.last_message || 'Sesi belajar').replace(/(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\$[^\$]+\$)/g, '[rumus]').substring(0, 85);
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between mb-1.5">
+            <div class="flex items-center gap-1.5 truncate">
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200">${faseLabel}</span>
+              <span class="text-xs font-bold text-slate-800 truncate">${topicLabel}</span>
+            </div>
+            <span class="text-[10px] text-slate-400 shrink-0 font-medium">${dateStr}</span>
+          </div>
+
+          <p class="text-[11px] text-slate-600 line-clamp-2 leading-relaxed mb-2">${snippet}...</p>
+
+          <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[10px]">
+            <div class="flex items-center gap-2">
+              <span class="text-slate-400">${s.turns_count || 0} langkah dialog</span>
+              ${isActive ? '<span class="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">✓ Aktif</span>' : ''}
+            </div>
+            <div class="flex items-center gap-1">
+              <button type="button" class="btn-delete-session p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition" data-id="${s.session_id}" title="Hapus sesi ini">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              </button>
+            </div>
+          </div>
+        `;
+
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('.btn-delete-session')) return;
+          this.switchSession(s.session_id);
+        });
+
+        const delBtn = card.querySelector('.btn-delete-session');
+        if (delBtn) {
+          delBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            if (confirm("Hapus riwayat sesi percakapan ini secara permanen?")) {
+              await this.deleteSession(s.session_id);
+            }
+          });
+        }
+
+        container.appendChild(card);
+      });
+    } catch (e) {
+      console.error(e);
+      container.innerHTML = '<div class="text-xs text-rose-600 py-4 text-center">Gagal memuat sesi.</div>';
+    }
+  },
+
+  async switchSession(sessionId) {
+    if (this.sessionId === sessionId) {
+      this.closeHistoryDrawer();
+      return;
+    }
+    this.sessionId = sessionId;
+    localStorage.setItem('guru_sobat_session_id', sessionId);
+    await this.restoreSessionHistory();
+    this.closeHistoryDrawer();
+    this.updateSessionsCountBadge();
+  },
+
+  async deleteSession(sessionId) {
+    try {
+      await fetch(`/api/chat/sessions/${sessionId}`, { method: 'DELETE' });
+      if (this.sessionId === sessionId) {
+        this.startNewSession();
+      } else {
+        await this.loadHistorySessions();
+      }
+    } catch (e) {
+      console.error("Delete session error:", e);
+    }
+  },
+
+  async updateSessionsCountBadge(countOverride = null) {
+    const badge = document.getElementById('history-count-badge');
+    if (!badge) return;
+
+    if (countOverride !== null) {
+      if (countOverride > 0) {
+        badge.textContent = countOverride;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/chat/sessions');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.length > 0) {
+          badge.textContent = data.length;
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+      }
+    } catch {}
+  },
+
+  addWelcomeMessage() {
+    const welcomeText = `Halo! Saya **Guru-Sobat**, teman belajar matematika Kurikulum Merdeka kamu. 🌿
+    
+Saya siap memandumu membedah langkah matematika secara bertahap tanpa membocorkan jawaban langsung, agar kamu benar-benar paham konsepnya dan siap menghadapi asesmen!
+
+Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
+    const welcomeDiv = this.appendMessage('assistant', welcomeText, false);
+    if (welcomeDiv) {
+      this.attachAssistantQuickChips(welcomeDiv.querySelector('.chat-bubble-assistant'));
+    }
+  },
+
+  appendMessage(role, text, isGuardrail = false, customHtml = null) {
+    const streamInner = document.getElementById('chat-stream-inner');
+    const chatContainer = document.getElementById('chat-messages');
+    if (!streamInner) return;
+
+    const msgDiv = document.createElement('div');
+    msgDiv.className = `flex gap-3.5 mb-4 ${role === 'user' ? 'justify-end' : 'justify-start'}`;
+
+    const avatar = role === 'user' 
+      ? `<div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-700 to-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-sm">
+           👤
+         </div>`
+      : `<div class="relative shrink-0">
+           <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-800 to-teal-700 text-white flex items-center justify-center font-bold text-sm shadow-sm ring-2 ring-blue-50">
+             📐
+           </div>
+           <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white"></span>
+         </div>`;
+
+    if (role === 'user') {
+      msgDiv.innerHTML = `
+        <div class="chat-bubble-user text-white px-4 py-3 max-w-[85%] md:max-w-[75%] text-[14px] leading-relaxed">
+          ${customHtml || this.formatMathAndMarkdown(text)}
+        </div>
+        ${avatar}
+      `;
+    } else {
+      let bodyHtml = '';
+      if (isGuardrail) {
+        bodyHtml = `
+          <div class="socratic-guardrail-card max-w-[90%] md:max-w-[85%] shadow-subtle">
+            <div class="flex items-center gap-2 font-bold text-xs text-amber-800 mb-1.5">
+              <span>🛡️</span> <span>Prinsip Pendampingan Sokrates Guru-Sobat</span>
+            </div>
+            <div class="text-[13.5px] font-medium leading-relaxed">${this.formatMathAndMarkdown(text)}</div>
+          </div>
+        `;
+      } else {
+        bodyHtml = `
+          <div class="chat-bubble-assistant text-slate-800 p-4 md:p-5 max-w-[90%] md:max-w-[85%]">
+            <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-100">
+              <span class="text-[11px] font-bold text-blue-800 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-100 flex items-center gap-1.5">
+                <span>🌱</span> Guru-Sobat Tutor
+              </span>
+              <span class="text-[10px] text-slate-400">Kurikulum Merdeka</span>
+            </div>
+            <div class="message-content text-[14px] text-slate-700 leading-relaxed space-y-2">
+              ${this.formatMathAndMarkdown(text)}
+            </div>
+          </div>
+        `;
+      }
+
+      msgDiv.innerHTML = `
+        ${avatar}
+        ${bodyHtml}
+      `;
+    }
+
+    streamInner.appendChild(msgDiv);
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+    this.renderMathInElement(msgDiv);
+    return msgDiv;
+  },
+
+  formatMathAndMarkdown(text) {
+    if (!text) return '';
+    if (typeof window.formatMathAndMarkdown === 'function') {
+      return window.formatMathAndMarkdown(text);
+    }
+    // Fallback logic
+    let cleaned = text.replace(/\[(?:Apresiasi\/Refleksi\s*Hangat|Petunjuk\/Klarifikasi\s*Langkah|Satu\s*Pertanyaan\s*Pemantik\s*Fokus)\]\s*/gi, '');
+    cleaned = cleaned
+      .replace(/```(?:latex|math|tex)?\s*([\s\S]+?)\s*```/gi, (match, inner) => {
+        if (inner.includes('$') || inner.includes('\\frac') || inner.includes('\\sqrt') || inner.includes('\\times')) {
+          return inner.trim();
+        }
+        return match;
+      })
+      .replace(/`+(\$\$[\s\S]+?\$\$|\$[^\`\n\r]+?\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\))`+/g, '$1');
+
+    const mathTokens = [];
+    let protectedText = cleaned.replace(/(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\])/g, (match) => {
+      const placeholder = `MATHBLOCKTOKEN${mathTokens.length}TOKEN`;
+      mathTokens.push(match);
+      return placeholder;
+    });
+    protectedText = protectedText.replace(/(\\\([\s\S]+?\\\)|(?<!\\)\$([^\$\n\r]+?)\$)/g, (match) => {
+      const placeholder = `MATHINLINETOKEN${mathTokens.length}TOKEN`;
+      mathTokens.push(match);
+      return placeholder;
+    });
+    let html = typeof marked !== 'undefined' ? marked.parse(protectedText) : protectedText.replace(/\n/g, '<br/>');
+    return html.replace(/MATH(BLOCK|INLINE)TOKEN(\d+)TOKEN/g, (match, type, idx) => {
+      return mathTokens[parseInt(idx, 10)] || match;
+    });
+  },
+
+  renderMathInElement(element) {
+    if (typeof renderMathInKaTeX !== 'undefined') {
+      try {
+        renderMathInKaTeX(element);
+      } catch (e) {
+        console.error("KaTeX render error:", e);
+      }
+    }
+  },
+
+  initMathSymbolDock() {
+    const buttons = document.querySelectorAll('.math-symbol-btn');
+    const input = document.getElementById('chat-input');
+    if (!input) return;
+
+    buttons.forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        const symbol = btn.getAttribute('data-insert');
+        if (!symbol) return;
+
+        const start = input.selectionStart || input.value.length;
+        const end = input.selectionEnd || input.value.length;
+        const currentVal = input.value;
+
+        input.value = currentVal.substring(0, start) + symbol + currentVal.substring(end);
+        input.focus({ preventScroll: true });
+        const nextPos = start + symbol.length;
+        input.setSelectionRange(nextPos, nextPos);
+      });
+    });
+  },
+
+  async sendMessage(customText = null, customScaffoldLevel = null) {
+    if (this.isStreaming) return;
+    const input = document.getElementById('chat-input');
+    const text = customText || input.value.trim();
+    if (!text) return;
+
+    if (!customText) {
+      input.value = '';
+      input.style.height = 'auto';
+    }
+
+    const activeScaffold = customScaffoldLevel || this.scaffoldingLevel;
+    if (customScaffoldLevel) {
+      const scSelect = document.getElementById('scaffold-select');
+      if (scSelect) scSelect.value = customScaffoldLevel;
+      this.scaffoldingLevel = customScaffoldLevel;
+    }
+
+    // Append user message
+    this.appendMessage('user', text);
+    this.messages.push({ role: 'user', content: text });
+
+    // Create streaming placeholder card
+    const streamInner = document.getElementById('chat-stream-inner');
+    const chatContainer = document.getElementById('chat-messages');
+    
+    const assistantDiv = document.createElement('div');
+    assistantDiv.className = 'flex gap-3.5 mb-4 justify-start';
+    assistantDiv.innerHTML = `
+      <div class="relative shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-800 to-teal-700 text-white flex items-center justify-center font-bold text-sm shadow-sm ring-2 ring-blue-50">
+          📐
+        </div>
+        <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white"></span>
+      </div>
+      <div class="chat-bubble-assistant text-slate-800 p-4 md:p-5 max-w-[90%] md:max-w-[85%]">
+        <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-100">
+          <span class="text-[11px] font-bold text-blue-800 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-100 flex items-center gap-1.5">
+            <span>🌱</span> Guru-Sobat Tutor
+          </span>
+          <span class="text-[10px] text-slate-400">Kurikulum Merdeka</span>
+        </div>
+        <div class="message-content text-[14px] text-slate-700 leading-relaxed">
+          <span class="inline-flex gap-1.5 items-center py-1">
+            <span class="w-2 h-2 rounded-full bg-blue-500 typing-dot"></span>
+            <span class="w-2 h-2 rounded-full bg-blue-500 typing-dot"></span>
+            <span class="w-2 h-2 rounded-full bg-blue-500 typing-dot"></span>
+          </span>
+        </div>
+      </div>
+    `;
+    streamInner.appendChild(assistantDiv);
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+
+    const contentContainer = assistantDiv.querySelector('.message-content');
+    this.isStreaming = true;
+    let fullReply = '';
+    let guardrailTriggered = false;
+
+    try {
+      const response = await fetch('/api/chat/message', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          session_id: this.sessionId,
+          student_name: this.studentName,
+          fase_id: this.currentFase,
+          topic_id: this.currentTopicId,
+          topic_name: this.currentTopicName,
+          scaffolding_level: activeScaffold,
+          messages: this.messages,
+          stream: true
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP Error: ${response.status}`);
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let isTruncated = false;
+      let streamError = false;
+      let errorDetail = '';
+      let thinkingContainer = null;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const dataStr = line.substring(6).trim();
+            if (!dataStr) continue;
+            try {
+              const data = JSON.parse(dataStr);
+              
+              if (data.reasoning && !fullReply) {
+                if (!thinkingContainer) {
+                  thinkingContainer = document.createElement('div');
+                  thinkingContainer.className = 'mb-2.5 p-2 rounded-lg bg-indigo-50/80 border border-indigo-100 text-xs text-indigo-700 flex items-center gap-2 animate-pulse';
+                  thinkingContainer.innerHTML = '<span>🧠</span><span class="font-medium">Guru-Sobat sedang menganalisis & merancang bimbingan Sokratik...</span>';
+                  contentContainer.parentNode.insertBefore(thinkingContainer, contentContainer);
+                }
+              }
+
+              if (data.chunk) {
+                if (thinkingContainer) {
+                  thinkingContainer.remove();
+                  thinkingContainer = null;
+                }
+                fullReply += data.chunk;
+                contentContainer.innerHTML = this.formatMathAndMarkdown(fullReply);
+                this.renderMathInElement(contentContainer);
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+              }
+
+              if (data.guardrail_triggered) {
+                guardrailTriggered = true;
+              }
+
+              if (data.truncated) {
+                isTruncated = true;
+              }
+
+              if (data.error) {
+                streamError = true;
+                errorDetail = data.error_detail || 'Terjadi kesalahan komunikasi model.';
+              }
+
+              if (data.done) {
+                console.log("[Guru-Sobat Chat] Stream complete:", { finish_reason: data.finish_reason, truncated: data.truncated });
+              }
+            } catch (err) {
+              console.error("JSON parse error:", err);
+            }
+          }
+        }
+      }
+
+      if (thinkingContainer) {
+        thinkingContainer.remove();
+      }
+
+      if (guardrailTriggered) {
+        const badge = document.createElement('div');
+        badge.className = 'mb-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300';
+        badge.innerHTML = '🛡️ <span>Pedagogical Guardrail: Memandu Proses Berpikir</span>';
+        contentContainer.parentNode.insertBefore(badge, contentContainer);
+      }
+
+      if (isTruncated) {
+        const truncBanner = document.createElement('div');
+        truncBanner.className = 'mt-3 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2 shadow-xs';
+        truncBanner.innerHTML = `
+          <div class="flex items-center gap-1.5 font-medium">
+            <span>⚠️</span>
+            <span>Respons terhenti sebelum selesai (batas token model tercapai).</span>
+          </div>
+          <button type="button" class="btn-continue-chat px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-semibold text-xs transition shadow-xs flex items-center gap-1 cursor-pointer">
+            <span>▶️ Lanjutkan Jawaban</span>
+          </button>
+        `;
+        const continueBtn = truncBanner.querySelector('.btn-continue-chat');
+        continueBtn.addEventListener('click', () => {
+          truncBanner.remove();
+          this.sendMessage('Lanjutkan penjelasanmu dari kalimat terakhir tadi.');
+        });
+        contentContainer.appendChild(truncBanner);
+      }
+
+      if (streamError) {
+        const errBanner = document.createElement('div');
+        errBanner.className = 'mt-3 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex flex-wrap items-center justify-between gap-2';
+        errBanner.innerHTML = `
+          <div class="flex items-center gap-1.5 font-medium">
+            <span>⚠️</span>
+            <span>${errorDetail || 'Terjadi gangguan komunikasi model.'}</span>
+          </div>
+          <button type="button" class="btn-retry-chat px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-semibold text-xs transition shadow-xs flex items-center gap-1 cursor-pointer">
+            <span>🔄 Coba Lagi</span>
+          </button>
+        `;
+        const retryBtn = errBanner.querySelector('.btn-retry-chat');
+        retryBtn.addEventListener('click', () => {
+          errBanner.remove();
+          this.sendMessage(text);
+        });
+        contentContainer.appendChild(errBanner);
+      }
+
+      this.messages.push({ role: 'assistant', content: fullReply });
+      this.attachAssistantQuickChips(assistantDiv.querySelector('.chat-bubble-assistant'));
+    } catch (error) {
+      console.error("Chat error:", error);
+      contentContainer.innerHTML = `
+        <div class="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 space-y-2">
+          <div class="font-semibold flex items-center gap-1.5">
+            <span>⚠️</span>
+            <span>Terjadi kendala teknis: ${error.message}</span>
+          </div>
+          <button type="button" class="btn-retry-chat-catch px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-medium transition cursor-pointer">
+            🔄 Coba Lagi
+          </button>
+        </div>
+      `;
+      const retryBtn = contentContainer.querySelector('.btn-retry-chat-catch');
+      if (retryBtn) {
+        retryBtn.addEventListener('click', () => {
+          this.sendMessage(text);
+        });
+      }
+    } finally {
+      this.isStreaming = false;
+      this.renderMathInElement(contentContainer);
+      this.updateSessionsCountBadge();
+    }
+  },
+
+  initWhiteboard() {
+    this.whiteboardCanvas = document.getElementById('whiteboard-canvas');
+    if (!this.whiteboardCanvas) return;
+
+    this.whiteboardCtx = this.whiteboardCanvas.getContext('2d');
+    this.resizeCanvas();
+    window.addEventListener('resize', () => this.resizeCanvas());
+
+    const canvas = this.whiteboardCanvas;
+    const ctx = this.whiteboardCtx;
+
+    const getPos = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.clientX !== undefined ? e.clientX : (e.touches && e.touches[0] ? e.touches[0].clientX : 0);
+      const clientY = e.clientY !== undefined ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : 0);
+      return {
+        x: clientX - rect.left,
+        y: clientY - rect.top
+      };
+    };
+
+    const startDraw = (e) => {
+      this.isDrawing = true;
+      const pos = getPos(e);
+      if (this.isEraser) {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.lineWidth = this.penSize || 24;
+      } else {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.lineWidth = this.penSize || 3;
+        ctx.strokeStyle = this.penColor || '#1d4ed8';
+      }
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.stroke();
+    };
+
+    const draw = (e) => {
+      if (!this.isDrawing) return;
+      const pos = getPos(e);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.stroke();
+    };
+
+    const stopDraw = () => {
+      if (this.isDrawing) {
+        this.isDrawing = false;
+        ctx.beginPath();
+      }
+    };
+
+    canvas.addEventListener('mousedown', startDraw);
+    canvas.addEventListener('mousemove', draw);
+    canvas.addEventListener('mouseup', stopDraw);
+    canvas.addEventListener('mouseleave', stopDraw);
+
+    canvas.addEventListener('touchstart', startDraw, { passive: true });
+    canvas.addEventListener('touchmove', draw, { passive: true });
+    canvas.addEventListener('touchend', stopDraw);
+  },
+
+  toggleWhiteboard() {
+    const wbPanel = document.getElementById('whiteboard-panel');
+    const btnTop = document.getElementById('btn-toggle-whiteboard-top');
+    const btnShortcut = document.getElementById('btn-scratchpad-input-shortcut');
+    if (!wbPanel) return;
+
+    const isCurrentlyHidden = wbPanel.classList.contains('hidden');
+    wbPanel.classList.toggle('hidden');
+
+    if (btnTop) {
+      btnTop.classList.toggle('bg-blue-100', isCurrentlyHidden);
+      btnTop.classList.toggle('text-blue-800', isCurrentlyHidden);
+      btnTop.classList.toggle('border-blue-300', isCurrentlyHidden);
+    }
+    if (btnShortcut) {
+      btnShortcut.classList.toggle('bg-blue-100', isCurrentlyHidden);
+      btnShortcut.classList.toggle('text-blue-700', isCurrentlyHidden);
+    }
+
+    if (isCurrentlyHidden) {
+      setTimeout(() => this.resizeCanvas(), 60);
+    }
+  },
+
+  resizeCanvas() {
+    if (!this.whiteboardCanvas) return;
+    const wrapper = document.getElementById('whiteboard-canvas-wrapper') || this.whiteboardCanvas.parentElement;
+    if (!wrapper) return;
+    const rect = wrapper.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      let temp = null;
+      if (this.whiteboardCanvas.width > 0 && this.whiteboardCanvas.height > 0) {
+        temp = document.createElement('canvas');
+        temp.width = this.whiteboardCanvas.width;
+        temp.height = this.whiteboardCanvas.height;
+        const tCtx = temp.getContext('2d');
+        if (tCtx) tCtx.drawImage(this.whiteboardCanvas, 0, 0);
+      }
+      this.whiteboardCanvas.width = rect.width;
+      this.whiteboardCanvas.height = rect.height;
+      if (temp && this.whiteboardCtx) {
+        this.whiteboardCtx.drawImage(temp, 0, 0);
+      }
+    }
+  },
+
+  clearWhiteboard() {
+    if (!this.whiteboardCtx || !this.whiteboardCanvas) return;
+    this.whiteboardCtx.clearRect(0, 0, this.whiteboardCanvas.width, this.whiteboardCanvas.height);
+    this.whiteboardCtx.beginPath();
+  },
+
+  isCanvasBlank() {
+    if (!this.whiteboardCanvas || !this.whiteboardCtx) return true;
+    const { width, height } = this.whiteboardCanvas;
+    if (width === 0 || height === 0) return true;
+    try {
+      const imgData = this.whiteboardCtx.getImageData(0, 0, width, height);
+      const data = imgData.data;
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] > 10) return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  exportCanvasToBlob() {
+    return new Promise((resolve) => {
+      if (!this.whiteboardCanvas) return resolve(null);
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = this.whiteboardCanvas.width;
+      exportCanvas.height = this.whiteboardCanvas.height;
+      const eCtx = exportCanvas.getContext('2d');
+      // Solid white background for high-contrast vision AI analysis
+      eCtx.fillStyle = '#ffffff';
+      eCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+      eCtx.drawImage(this.whiteboardCanvas, 0, 0);
+      exportCanvas.toBlob((blob) => resolve(blob), 'image/png');
+    });
+  },
+
+  attachAssistantQuickChips(assistantBubble) {
+    if (!assistantBubble || assistantBubble.querySelector('.assistant-quick-chips')) return;
+    const chipsDiv = document.createElement('div');
+    chipsDiv.className = 'assistant-quick-chips mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-xs text-slate-500';
+    chipsDiv.innerHTML = `
+      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">Aksi Cepat:</span>
+      <button type="button" class="chip-ask-hint suggestion-pill text-[11px] py-1 px-2.5 bg-blue-50/80 text-blue-700 border-blue-200/80 hover:bg-blue-100 cursor-pointer shadow-2xs">
+        <span>💡</span> Butuh Clue
+      </button>
+      <button type="button" class="chip-ask-analogy suggestion-pill text-[11px] py-1 px-2.5 bg-amber-50/80 text-amber-800 border-amber-200/80 hover:bg-amber-100 cursor-pointer shadow-2xs">
+        <span>🍎</span> Contoh Angka Kecil
+      </button>
+      <button type="button" class="chip-open-wb suggestion-pill text-[11px] py-1 px-2.5 bg-indigo-50/80 text-indigo-700 border-indigo-200/80 hover:bg-indigo-100 cursor-pointer shadow-2xs">
+        <span>✏️</span> Coret di Papan
+      </button>
+    `;
+
+    chipsDiv.querySelector('.chip-ask-hint').addEventListener('click', () => {
+      this.sendMessage('💡 Guru-Sobat, berikan saya petunjuk langkah awal (clue kecil) untuk melanjutkan, tanpa membocorkan jawabannya ya.', 'level_2_langkah_awal');
+    });
+
+    chipsDiv.querySelector('.chip-ask-analogy').addEventListener('click', () => {
+      this.sendMessage('🍎 Bisakah kamu buatkan analogi atau contoh dengan angka yang lebih kecil agar saya lebih paham?', 'level_3_analogi');
+    });
+
+    chipsDiv.querySelector('.chip-open-wb').addEventListener('click', () => {
+      this.toggleWhiteboard();
+    });
+
+    assistantBubble.appendChild(chipsDiv);
+  },
+
+  bindEvents() {
+    // Fase Change
+    const faseSelect = document.getElementById('fase-select');
+    if (faseSelect) {
+      faseSelect.addEventListener('change', (e) => {
+        this.currentFase = e.target.value;
+        this.updateTopics();
+      });
+    }
+
+    // Topic Change
+    const topicSelect = document.getElementById('topic-select');
+    if (topicSelect) {
+      topicSelect.addEventListener('change', (e) => {
+        this.currentTopicId = e.target.value;
+        const opt = e.target.options[e.target.selectedIndex];
+        this.currentTopicName = opt ? opt.textContent : '';
+        this.updateRibbon();
+        this.renderProblemBank();
+      });
+    }
+
+    // Scaffolding Level Change
+    const scaffoldSelect = document.getElementById('scaffold-select');
+    if (scaffoldSelect) {
+      scaffoldSelect.addEventListener('change', (e) => {
+        this.scaffoldingLevel = e.target.value;
+      });
+    }
+
+    // Problem Category Filter Buttons (Semua, Nusantara, AKM, Reguler)
+    const categoryFilterContainer = document.getElementById('problem-category-filters');
+    if (categoryFilterContainer) {
+      categoryFilterContainer.addEventListener('click', (e) => {
+        const btn = e.target.closest('.prob-filter-btn');
+        if (!btn) return;
+        const cat = btn.dataset.category || 'all';
+        this.activeProblemCategory = cat;
+        categoryFilterContainer.querySelectorAll('.prob-filter-btn').forEach(b => {
+          b.classList.remove('active');
+        });
+        btn.classList.add('active');
+        this.renderProblemBank();
+      });
+    }
+
+    // Chat submit
+    const btnSend = document.getElementById('btn-send-chat');
+    if (btnSend) {
+      btnSend.addEventListener('click', () => this.sendMessage());
+    }
+
+    const input = document.getElementById('chat-input');
+    if (input) {
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          this.sendMessage();
+        }
+      });
+    }
+
+    // Sesi Baru Buttons
+    const btnNewSession = document.getElementById('btn-new-session');
+    const btnDrawerNewSession = document.getElementById('btn-drawer-new-session');
+    if (btnNewSession) {
+      btnNewSession.onclick = (e) => {
+        e.preventDefault();
+        this.startNewSession();
+      };
+    }
+    if (btnDrawerNewSession) {
+      btnDrawerNewSession.onclick = (e) => {
+        e.preventDefault();
+        this.startNewSession();
+      };
+    }
+
+    // Toggle History Drawer
+    const btnToggleHistory = document.getElementById('btn-toggle-history');
+    const btnCloseHistory = document.getElementById('btn-close-history');
+    if (btnToggleHistory) {
+      btnToggleHistory.onclick = (e) => {
+        e.preventDefault();
+        this.toggleHistoryDrawer();
+      };
+    }
+    if (btnCloseHistory) {
+      btnCloseHistory.onclick = (e) => {
+        e.preventDefault();
+        this.closeHistoryDrawer();
+      };
+    }
+
+    // Clear Chat
+    const btnClearChat = document.getElementById('btn-clear-chat');
+    if (btnClearChat) {
+      btnClearChat.addEventListener('click', () => {
+        if (confirm("Bersihkan tampilan percakapan sesi ini? (Riwayat tetap tersimpan di server)")) {
+          document.getElementById('chat-stream-inner').innerHTML = '';
+          this.messages = [];
+          this.addWelcomeMessage();
+        }
+      });
+    }
+
+    // Socratic Hint Ladder Quick Actions
+    const hintLadderActions = [
+      {
+        id: 'btn-hint-step',
+        text: '💡 Guru-Sobat, berikan saya petunjuk langkah awal (clue kecil) untuk memulai, tanpa membocorkan jawabannya ya.',
+        scaffold: 'level_2_langkah_awal'
+      },
+      {
+        id: 'btn-hint-concept',
+        text: '📐 Konsep, rumus, atau teorema apa yang paling mendasari soal ini?',
+        scaffold: 'level_1_konsep'
+      },
+      {
+        id: 'btn-hint-analogy',
+        text: '🍎 Bisakah kamu buatkan analogi kehidupan nyata atau contoh dengan angka yang lebih kecil agar saya terbayang polanya?',
+        scaffold: 'level_3_analogi'
+      },
+      {
+        id: 'btn-hint-breakdown',
+        text: '🧩 Soal ini terasa cukup panjang bagi saya. Tolong pecah menjadi 2 langkah kecil yang bisa saya selesaikan satu per satu.',
+        scaffold: 'level_4_pecah_langkah'
+      },
+      {
+        id: 'btn-hint-stuck',
+        text: '🤔 Saya bingung dan buntu di langkah ini. Tolong bimbing alur berpikir selanjutnya ya.',
+        scaffold: 'adaptive'
+      }
+    ];
+
+    hintLadderActions.forEach(action => {
+      const btn = document.getElementById(action.id);
+      if (btn) {
+        btn.addEventListener('click', () => {
+          this.sendMessage(action.text, action.scaffold);
+        });
+      }
+    });
+
+    const btnOpenWbFromHint = document.getElementById('btn-hint-open-whiteboard');
+    if (btnOpenWbFromHint) {
+      btnOpenWbFromHint.addEventListener('click', () => {
+        this.toggleWhiteboard();
+      });
+    }
+
+    // Sidebar Toggles
+    const sidebar = document.getElementById('student-sidebar');
+    const btnToggleSidebar = document.getElementById('btn-toggle-sidebar');
+    const btnShowSidebar = document.getElementById('btn-show-sidebar');
+
+    if (btnToggleSidebar && sidebar) {
+      btnToggleSidebar.addEventListener('click', () => {
+        sidebar.classList.add('-ml-80');
+        if (btnShowSidebar) btnShowSidebar.classList.remove('hidden');
+      });
+    }
+
+    if (btnShowSidebar && sidebar) {
+      btnShowSidebar.addEventListener('click', () => {
+        sidebar.classList.remove('-ml-80');
+        btnShowSidebar.classList.add('hidden');
+      });
+    }
+
+    // Whiteboard Panel Toggles
+    const btnToggleTop = document.getElementById('btn-toggle-whiteboard-top');
+    const btnScratchShortcut = document.getElementById('btn-scratchpad-input-shortcut');
+    const btnCloseWb = document.getElementById('btn-close-whiteboard');
+
+    if (btnToggleTop) {
+      btnToggleTop.onclick = (e) => {
+        e.preventDefault();
+        this.toggleWhiteboard();
+      };
+    }
+    if (btnScratchShortcut) {
+      btnScratchShortcut.onclick = (e) => {
+        e.preventDefault();
+        this.toggleWhiteboard();
+      };
+    }
+    if (btnCloseWb) {
+      btnCloseWb.onclick = (e) => {
+        e.preventDefault();
+        this.toggleWhiteboard();
+      };
+    }
+
+    // Whiteboard Clear & Pen Colors
+    const btnClearWb = document.getElementById('btn-clear-whiteboard');
+    if (btnClearWb) btnClearWb.addEventListener('click', () => this.clearWhiteboard());
+
+    const penIndigo = document.getElementById('wb-pen-indigo');
+    const penBlack = document.getElementById('wb-pen-black');
+    const penEmerald = document.getElementById('wb-pen-emerald');
+    const penRose = document.getElementById('wb-pen-rose');
+    const penEraser = document.getElementById('wb-pen-eraser');
+
+    const resetPenRings = () => {
+      [penIndigo, penBlack, penEmerald, penRose].forEach(p => {
+        if (p) p.classList.remove('ring-2', 'ring-blue-300', 'ring-slate-400', 'ring-emerald-300', 'ring-rose-300');
+      });
+    };
+
+    const setEraserMode = (isEraserActive) => {
+      this.isEraser = isEraserActive;
+      resetPenRings();
+      if (isEraserActive) {
+        if (penEraser) {
+          penEraser.classList.remove('bg-white', 'border-slate-200', 'text-slate-700');
+          penEraser.classList.add('bg-blue-100', 'border-blue-400', 'text-blue-800', 'font-bold', 'ring-2', 'ring-blue-300');
+        }
+        this.penSize = 24;
+        if (this.whiteboardCanvas) this.whiteboardCanvas.style.cursor = 'cell';
+      } else {
+        if (penEraser) {
+          penEraser.classList.remove('bg-blue-100', 'border-blue-400', 'text-blue-800', 'font-bold', 'ring-2', 'ring-blue-300');
+          penEraser.classList.add('bg-white', 'border-slate-200', 'text-slate-700');
+        }
+        this.penSize = 3;
+        if (this.whiteboardCanvas) this.whiteboardCanvas.style.cursor = 'crosshair';
+      }
+    };
+
+    if (penIndigo) penIndigo.addEventListener('click', () => {
+      setEraserMode(false);
+      penIndigo.classList.add('ring-2', 'ring-blue-300');
+      this.penColor = '#1d4ed8';
+    });
+
+    if (penBlack) penBlack.addEventListener('click', () => {
+      setEraserMode(false);
+      penBlack.classList.add('ring-2', 'ring-slate-400');
+      this.penColor = '#0f172a';
+    });
+
+    if (penEmerald) penEmerald.addEventListener('click', () => {
+      setEraserMode(false);
+      penEmerald.classList.add('ring-2', 'ring-emerald-300');
+      this.penColor = '#16a34a';
+    });
+
+    if (penRose) penRose.addEventListener('click', () => {
+      setEraserMode(false);
+      penRose.classList.add('ring-2', 'ring-rose-300');
+      this.penColor = '#dc2626';
+    });
+
+    if (penEraser) penEraser.addEventListener('click', () => {
+      setEraserMode(true);
+    });
+
+    // Whiteboard Paper Backgrounds
+    const canvasWrapper = document.getElementById('whiteboard-canvas-wrapper');
+    const bgGrid = document.getElementById('wb-bg-grid');
+    const bgRuled = document.getElementById('wb-bg-ruled');
+    const bgBlank = document.getElementById('wb-bg-blank');
+
+    if (bgGrid && canvasWrapper) {
+      bgGrid.addEventListener('click', () => {
+        canvasWrapper.className = 'flex-1 relative overflow-hidden math-grid-bg bg-white';
+        bgGrid.className = 'px-2 py-1 rounded-lg bg-blue-100 text-blue-800 font-bold text-[10px]';
+        bgRuled.className = 'px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-[10px]';
+        bgBlank.className = 'px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-[10px]';
+      });
+    }
+
+    if (bgRuled && canvasWrapper) {
+      bgRuled.addEventListener('click', () => {
+        canvasWrapper.className = 'flex-1 relative overflow-hidden math-ruled-bg bg-white';
+        bgRuled.className = 'px-2 py-1 rounded-lg bg-blue-100 text-blue-800 font-bold text-[10px]';
+        bgGrid.className = 'px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-[10px]';
+        bgBlank.className = 'px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-[10px]';
+      });
+    }
+
+    if (bgBlank && canvasWrapper) {
+      bgBlank.addEventListener('click', () => {
+        canvasWrapper.className = 'flex-1 relative overflow-hidden bg-white';
+        bgBlank.className = 'px-2 py-1 rounded-lg bg-blue-100 text-blue-800 font-bold text-[10px]';
+        bgGrid.className = 'px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-[10px]';
+        bgRuled.className = 'px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-[10px]';
+      });
+    }
+
+    // Direct Ask Scratchpad to Tutor with Vision AI
+    const btnSubmitScratchpad = document.getElementById('btn-submit-scratchpad-chat');
+    if (btnSubmitScratchpad && this.whiteboardCanvas) {
+      btnSubmitScratchpad.addEventListener('click', async () => {
+        if (this.isCanvasBlank()) {
+          const hintSpan = document.getElementById('wb-status-hint');
+          if (hintSpan) {
+            hintSpan.textContent = '⚠️ Coret dulu langkahmu!';
+            hintSpan.className = 'text-[10px] text-amber-600 font-bold animate-pulse';
+            setTimeout(() => {
+              hintSpan.textContent = 'Siap diperiksa';
+              hintSpan.className = 'text-[10px] text-slate-400 font-semibold';
+            }, 3000);
+          }
+          alert('Papan coretan masih kosong! Corat-coret dulu perhitungan atau sketsa grafikmu sebelum diperiksa ya ✏️');
+          return;
+        }
+
+        const blob = await this.exportCanvasToBlob();
+        if (!blob) return;
+
+        const previewUrl = URL.createObjectURL(blob);
+        const imageFile = new File([blob], 'coretan_papan_tulis.png', { type: 'image/png' });
+
+        // If on small/medium screen, close whiteboard panel so student sees the response
+        if (window.innerWidth < 1024) {
+          this.toggleWhiteboard();
+        }
+
+        await this.handleImageUpload(
+          imageFile,
+          'Guru-Sobat, tolong periksa langkah coretan matematika saya di papan coretan ini. Apakah alur perhitungan saya sudah benar?',
+          previewUrl
+        );
+      });
+    }
+
+    // Multimodal Image Upload
+    const photoInput = document.getElementById('photo-upload-input');
+    const btnUploadPhoto = document.getElementById('btn-upload-photo');
+    if (btnUploadPhoto && photoInput) {
+      btnUploadPhoto.addEventListener('click', () => photoInput.click());
+      photoInput.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        await this.handleImageUpload(file);
+        photoInput.value = '';
+      });
+    }
+  },
+
+  async handleImageUpload(file, customPrompt = null, previewUrl = null) {
+    const isScratchpad = file.name && file.name.includes('coretan');
+    const defaultPrompt = isScratchpad
+      ? "Guru-Sobat, tolong periksa langkah coretan matematika saya di papan coretan ini. Apakah alur perhitungan saya sudah benar?"
+      : "Bimbing saya memahami soal pada foto ini langkah demi langkah.";
+
+    const promptText = customPrompt || prompt(
+      "Ketikkan petunjuk atau bagian mana yang ingin kamu tanyakan (atau biarkan default):", 
+      defaultPrompt
+    ) || defaultPrompt;
+    
+    const imgUrl = previewUrl || URL.createObjectURL(file);
+    const userCardHtml = `
+      <div class="space-y-2">
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-white/20 text-blue-100 text-[11px] font-bold">
+          <span>${isScratchpad ? '✏️' : '📷'}</span> <span>${isScratchpad ? 'Coretan Papan Tulis' : file.name}</span>
+        </div>
+        <div class="rounded-xl overflow-hidden border border-white/25 bg-white/10 shadow-xs max-w-xs p-1">
+          <img src="${imgUrl}" alt="Coretan Siswa" class="w-full max-h-48 object-contain rounded-lg bg-white" />
+        </div>
+        <p class="text-xs text-blue-50 font-normal leading-relaxed">"${promptText}"</p>
+      </div>
+    `;
+
+    this.appendMessage('user', promptText, false, userCardHtml);
+    this.messages.push({ role: 'user', content: `[Mengunggah ${isScratchpad ? 'Coretan Papan Tulis' : 'Foto Soal'}]: ${promptText}` });
+
+    const formData = new FormData();
+    formData.append('session_id', this.sessionId);
+    formData.append('student_name', this.studentName);
+    formData.append('fase_id', this.currentFase);
+    formData.append('topic_id', this.currentTopicId);
+    formData.append('topic_name', this.currentTopicName);
+    formData.append('prompt', promptText);
+    formData.append('file', file);
+
+    const streamInner = document.getElementById('chat-stream-inner');
+    const chatContainer = document.getElementById('chat-messages');
+
+    const loadingDiv = document.createElement('div');
+    loadingDiv.className = 'flex gap-3.5 mb-4 justify-start';
+    loadingDiv.innerHTML = `
+      <div class="relative shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-800 to-teal-700 text-white flex items-center justify-center font-bold text-sm shadow-sm ring-2 ring-blue-50">
+          📐
+        </div>
+        <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white"></span>
+      </div>
+      <div class="chat-bubble-assistant text-slate-800 p-4 border border-slate-200 bg-white shadow-2xs">
+        <div class="flex items-center gap-2 text-xs font-semibold text-blue-700">
+          <span class="animate-spin">⏳</span> Guru-Sobat sedang memeriksa goresan rumus & langkah perhitunganmu...
+        </div>
+      </div>
+    `;
+    streamInner.appendChild(loadingDiv);
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+
+    try {
+      const res = await fetch('/api/chat/multimodal', {
+        method: 'POST',
+        body: formData
+      });
+      const data = await res.json();
+      if (loadingDiv.parentNode) streamInner.removeChild(loadingDiv);
+      const assistantDiv = this.appendMessage('assistant', data.reply, data.guardrail_triggered);
+      this.messages.push({ role: 'assistant', content: data.reply });
+      if (assistantDiv) {
+        this.attachAssistantQuickChips(assistantDiv.querySelector('.chat-bubble-assistant'));
+      }
+    } catch (e) {
+      if (loadingDiv.parentNode) streamInner.removeChild(loadingDiv);
+      this.appendMessage('assistant', `⚠️ Gagal membaca gambar: ${e.message}`);
+    }
+  }
+};
+
+window.StudentApp = StudentApp;

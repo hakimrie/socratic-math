@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Guru-Sobat &bull; Socratic Math AI (Nusantara Edu-Edge)</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- KaTeX CSS & JS for High-Fidelity Math Rendering -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  
+  <!-- Marked.js for Markdown -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  
+  <!-- App Stylesheet -->
+  <link rel="stylesheet" href="/static/css/style.css?v=3.8">
+</head>
+<body class="bg-slate-50 text-slate-800 flex flex-col h-screen overflow-hidden antialiased">
+
+  <!-- ========================================== -->
+  <!-- TOP HEADER (Architectural Workspace Header)-->
+  <!-- ========================================== -->
+  <header class="app-header px-4 md:px-6 py-2.5 shrink-0 flex items-center justify-between z-30 shadow-xs">
+    
+    <!-- Brand Identity & Kurikulum Merdeka Crest -->
+    <div class="flex items-center gap-3">
+      <div class="brand-glyph w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-md shadow-blue-900/15 shrink-0 ring-1 ring-black/5">
+        <!-- Bespoke Geometric Compass & Angle SVG -->
+        <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21.5 21L12 3 2.5 21"/>
+          <path d="M6 14h12"/>
+          <circle cx="12" cy="7" r="1.5" fill="currentColor"/>
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-display font-bold text-slate-900 text-lg tracking-tight leading-none">Guru-Sobat</h1>
+          <span class="text-[11px] font-semibold bg-emerald-50 text-emerald-800 px-2.5 py-0.5 rounded-full border border-emerald-200/90 flex items-center gap-1.5 shadow-2xs">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Kurikulum Merdeka
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-0.5 hidden sm:block font-medium">
+          Tutor Matematika Sokrates &bull; Nusantara Edu-Edge
+        </p>
+      </div>
+    </div>
+
+    <!-- Mode Navigation Tabs (Segmented Control) -->
+    <nav class="hidden md:flex items-center segmented-nav text-xs font-semibold">
+      <button id="nav-btn-student" class="segmented-nav-btn active flex items-center gap-2" aria-label="Ruang Belajar Siswa">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+          <path d="M6 12v5c3 3 9 3 12 0v-5"/>
+        </svg>
+        <span>Ruang Belajar Siswa</span>
+      </button>
+      <button id="nav-btn-teacher" class="segmented-nav-btn flex items-center gap-2" aria-label="Portal dan Diagnostik Guru">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect width="18" height="18" x="3" y="3" rx="2"/>
+          <path d="M9 9h6v6H9z"/>
+          <path d="M3 9h18M9 21V9"/>
+        </svg>
+        <span>Portal & Diagnostik Guru</span>
+      </button>
+      <button id="nav-btn-settings" class="segmented-nav-btn flex items-center gap-2" aria-label="Pengaturan AI dan Model">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+        <span>Arsitektur AI & Model</span>
+      </button>
+    </nav>
+
+    <!-- Right Controls: Whiteboard Launcher & Live Model Indicator -->
+    <div class="flex items-center gap-2.5">
+      <!-- Whiteboard Scratchpad Toggle -->
+      <button id="btn-toggle-whiteboard-top" class="text-xs bg-indigo-50/80 hover:bg-indigo-100/90 text-indigo-700 px-3 py-1.5 rounded-xl border border-indigo-200/90 font-semibold flex items-center gap-1.5 transition shadow-2xs" title="Buka papan coretan matematika untuk corat-coret rumus">
+        <span>✏️</span> <span class="hidden sm:inline">Papan Coretan</span>
+      </button>
+
+      <!-- Active Model Indicator (Clickable to switch settings) -->
+      <div id="active-model-badge" title="Klik untuk beralih konfigurasi model AI" class="cursor-pointer status-pill bg-slate-100 hover:bg-slate-200/90 border border-slate-200 text-slate-700 transition">
+        <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+        <span class="font-medium text-xs">Memuat Model...</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MOBILE NAVIGATION BAR -->
+  <div class="md:hidden flex border-b border-slate-200 bg-white text-xs font-semibold justify-around py-2.5 shrink-0 shadow-2xs">
+    <button onclick="document.getElementById('nav-btn-student').click()" class="text-indigo-700 flex items-center gap-1.5 font-bold">🎓 Siswa</button>
+    <button onclick="document.getElementById('nav-btn-teacher').click()" class="text-slate-600 flex items-center gap-1.5">👩‍🏫 Guru</button>
+    <button onclick="document.getElementById('nav-btn-settings').click()" class="text-slate-600 flex items-center gap-1.5">⚙️ Model AI</button>
+  </div>
+
+  <!-- MAIN VIEWPORT CONTAINER -->
+  <main class="flex-1 overflow-hidden relative">
+
+    <!-- ======================================================== -->
+    <!-- VIEW 1: RUANG BELAJAR SISWA (STUDENT SOCRATIC WORKSPACE) -->
+    <!-- ======================================================== -->
+    <section id="view-student" class="h-full flex overflow-hidden">
+      
+      <!-- LEFT SIDEBAR: MODUL KURIKULUM & BANK SOAL SIBI -->
+      <aside id="student-sidebar" class="w-80 border-r border-slate-200/90 bg-white flex flex-col shrink-0 h-full z-20 transition-all duration-300">
+        
+        <!-- Sidebar Header -->
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+          <div class="flex items-center gap-2">
+            <span class="text-base">📚</span>
+            <div>
+              <span class="font-bold text-slate-800 text-sm block leading-none">Kurikulum Merdeka</span>
+              <span class="text-[10px] text-slate-400 font-medium">Buku Siswa Kemendikbudristek</span>
+            </div>
+          </div>
+          <button id="btn-toggle-sidebar" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-100 transition" title="Tutup bilah samping">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+        </div>
+
+        <!-- Sidebar Scrollable Content -->
+        <div class="flex-1 overflow-y-auto p-4 space-y-4">
+          
+          <!-- 1. Fase Selection -->
+          <div>
+            <label for="fase-select" class="block text-xs font-semibold text-slate-600 mb-1.5">
+              Fase & Jenjang Pendidikan
+            </label>
+            <select id="fase-select" class="custom-select w-full">
+              <option value="fase_a">🐣 Fase A (Kelas 1 - 2 SD)</option>
+              <option value="fase_b">🎒 Fase B (Kelas 3 - 4 SD)</option>
+              <option value="fase_c">📐 Fase C (Kelas 5 - 6 SD)</option>
+              <option value="fase_d" selected>⚡ Fase D (Kelas 7 - 9 SMP)</option>
+              <option value="fase_e">🚀 Fase E (Kelas 10 SMA)</option>
+              <option value="fase_f">🎓 Fase F (Kelas 11 - 12 SMA)</option>
+            </select>
+          </div>
+
+          <!-- 2. Topic Selection -->
+          <div>
+            <label for="topic-select" class="block text-xs font-semibold text-slate-600 mb-1.5">
+              Topik & Alur Pembelajaran
+            </label>
+            <select id="topic-select" class="custom-select w-full">
+              <option value="fase_d_plsv" selected>Persamaan Linear Satu Variabel (PLSV)</option>
+              <option value="fase_d_aljabar">Aljabar: Suku Sejenis & Faktorisasi</option>
+              <option value="fase_d_pythagoras">Teorema Pythagoras & Segitiga</option>
+              <option value="fase_d_bangun_ruang">Luas Permukaan & Volume Bangun Ruang</option>
+              <option value="fase_d_statistika">Statistika: Mean, Median, Modus</option>
+              <option value="fase_d_peluang">Peluang Teoretik & Relatif</option>
+            </select>
+          </div>
+
+          <!-- 3. Scaffolding Level -->
+          <div>
+            <label for="scaffold-select" class="block text-xs font-semibold text-slate-600 mb-1.5">
+              Tingkat Bimbingan Sokrates
+            </label>
+            <select id="scaffold-select" class="custom-select w-full">
+              <option value="adaptive">✨ Otomatis (Adaptif sesuai responsmu)</option>
+              <option value="level_1_konsep">1. Identifikasi Konsep Dasar & Variabel</option>
+              <option value="level_2_langkah_awal">2. Petunjuk Arah Langkah Pertama</option>
+              <option value="level_3_analogi">3. Analogi Kontekstual & Contoh Angka</option>
+              <option value="level_4_pecah_langkah">4. Dekomposisi 2 Langkah Kecil</option>
+            </select>
+          </div>
+
+          <!-- 4. Bank Soal Resmi SIBI/BSE -->
+          <div class="pt-2 border-t border-slate-100">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold text-slate-700">Bank Latihan Soal SIBI</span>
+              <span class="text-[10px] bg-blue-50 text-blue-700 font-bold px-2 py-0.5 rounded-full border border-blue-200/70">Resmi Kemdikbud</span>
+            </div>
+
+            <!-- Category Filter Tabs: Semua, Nusantara, AKM Numerasi, Reguler -->
+            <div id="problem-category-filters" class="flex items-center gap-1.5 mb-2.5 overflow-x-auto no-scrollbar pb-1">
+              <button type="button" class="prob-filter-btn active" data-category="all">
+                Semua
+              </button>
+              <button type="button" class="prob-filter-btn" data-category="nusantara">
+                🏛️ Nusantara
+              </button>
+              <button type="button" class="prob-filter-btn" data-category="akm">
+                📊 AKM Numerasi
+              </button>
+              <button type="button" class="prob-filter-btn" data-category="reguler">
+                ✏️ Reguler
+              </button>
+            </div>
+
+            <div id="sample-chips-container" class="space-y-2">
+              <!-- Dynamically populated sample questions -->
+            </div>
+          </div>
+
+          <!-- Socratic Learning Philosophy Card -->
+          <div class="bg-blue-50/70 border border-blue-200/80 rounded-2xl p-3.5 text-xs text-blue-950 leading-relaxed shadow-2xs">
+            <div class="flex items-center gap-1.5 font-bold mb-1 text-blue-900">
+              <span>🌿</span> <span>Prinsip Pendampingan Sokrates</span>
+            </div>
+            Guru-Sobat tidak memberi jawaban instan. Kamu diajak membedah proses berpikir langkah demi langkah agar mandiri, bernalar kritis, dan percaya diri saat asesmen!
+          </div>
+
+        </div>
+
+      </aside>
+
+      <!-- CENTER CHAT & LEARNING CANVAS -->
+      <div class="flex-1 flex flex-col h-full overflow-hidden bg-slate-50 dots-pattern relative">
+        
+        <!-- Active Topic Ribbon -->
+        <div class="bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 md:px-6 py-2.5 shrink-0 flex items-center justify-between shadow-2xs z-10">
+          <div class="flex items-center gap-2 truncate">
+            <button id="btn-show-sidebar" class="hidden text-slate-500 hover:text-slate-800 p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 mr-1" title="Buka Bilah Kurikulum">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+            <span class="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-blue-100/80 text-blue-800 shrink-0 border border-blue-200" id="ribbon-fase-badge">Fase D</span>
+            <span class="text-xs font-semibold text-slate-800 truncate" id="ribbon-topic-name">Persamaan Linear Satu Variabel (PLSV)</span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <!-- New Session Button -->
+            <button id="btn-new-session" class="text-xs text-blue-700 hover:text-blue-800 bg-blue-50/80 hover:bg-blue-100 border border-blue-200/90 px-2.5 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 transition shadow-2xs" title="Mulai sesi belajar baru">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Sesi Baru</span>
+            </button>
+
+            <!-- Conversation History Button -->
+            <button id="btn-toggle-history" class="text-xs text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 px-2.5 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 transition shadow-2xs" title="Lihat riwayat percakapan sesi sebelumnya">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg>
+              <span>Riwayat</span>
+              <span id="history-count-badge" class="hidden text-[10px] bg-blue-600 text-white font-bold px-1.5 py-0.5 rounded-full leading-none">0</span>
+            </button>
+
+            <!-- Clear Current Chat -->
+            <button id="btn-clear-chat" class="text-xs text-slate-400 hover:text-rose-600 px-2.5 py-1.5 rounded-xl hover:bg-rose-50 transition font-medium flex items-center gap-1" title="Bersihkan Percakapan Sesi Ini">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              <span>Reset</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Scrollable Messages Container (Centered Max-Width Layout) -->
+        <div id="chat-messages" class="flex-1 overflow-y-auto p-4 md:p-6 space-y-5">
+          <div class="max-w-3xl mx-auto w-full space-y-4" id="chat-stream-inner">
+            <!-- Messages dynamically injected -->
+          </div>
+        </div>
+
+        <!-- Tangga Bantuan Sokratik (Scaffolding Hint Ladder) -->
+        <div class="px-4 py-1.5 shrink-0 z-10">
+          <div class="max-w-3xl mx-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
+            <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
+              <span>🪜</span> <span>Tangga Bantuan:</span>
+            </span>
+            <button id="btn-hint-step" class="suggestion-pill" data-scaffold="level_2_langkah_awal" title="Minta petunjuk langkah awal tanpa membocorkan jawaban">
+              <span>💡</span> 1. Langkah Awal
+            </button>
+            <button id="btn-hint-concept" class="suggestion-pill" data-scaffold="level_1_konsep" title="Tanyakan konsep atau rumus yang relevan">
+              <span>📐</span> 2. Rumus & Pola
+            </button>
+            <button id="btn-hint-analogy" class="suggestion-pill" data-scaffold="level_3_analogi" title="Minta contoh angka kecil atau analogi sehari-hari">
+              <span>🍎</span> 3. Contoh Nyata
+            </button>
+            <button id="btn-hint-breakdown" class="suggestion-pill" data-scaffold="level_4_pecah_langkah" title="Pecah soal menjadi 2 langkah sederhana">
+              <span>🧩</span> 4. Pecah Langkah
+            </button>
+            <button id="btn-hint-stuck" class="suggestion-pill hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300" data-scaffold="adaptive" title="Beri tahu AI jika kamu merasa buntu total">
+              <span>🤔</span> Saya Buntu
+            </button>
+            <button id="btn-hint-open-whiteboard" class="suggestion-pill bg-indigo-50/80 text-indigo-700 border-indigo-200 hover:bg-indigo-100" title="Buka papan coretan matematika">
+              <span>✏️</span> Coret di Papan
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom Mathematical Input Capsule with Math Symbol Dock -->
+        <div class="p-4 pt-1 pb-5 shrink-0 z-10">
+          <div class="max-w-3xl mx-auto flex flex-col">
+            
+            <!-- MATH SYMBOL DOCK (Quick Inserter for formulas) -->
+            <div class="math-symbol-dock">
+              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">Simbol:</span>
+              <button type="button" class="math-symbol-btn" data-insert="x²">x²</button>
+              <button type="button" class="math-symbol-btn" data-insert="\sqrt{}">√x</button>
+              <button type="button" class="math-symbol-btn" data-insert="x">x</button>
+              <button type="button" class="math-symbol-btn" data-insert="y">y</button>
+              <button type="button" class="math-symbol-btn" data-insert=" + ">+</button>
+              <button type="button" class="math-symbol-btn" data-insert=" - ">−</button>
+              <button type="button" class="math-symbol-btn" data-insert=" \times ">×</button>
+              <button type="button" class="math-symbol-btn" data-insert=" \div ">÷</button>
+              <button type="button" class="math-symbol-btn" data-insert=" = ">=</button>
+              <button type="button" class="math-symbol-btn" data-insert="\neq">≠</button>
+              <button type="button" class="math-symbol-btn" data-insert="\le">≤</button>
+              <button type="button" class="math-symbol-btn" data-insert="\ge">≥</button>
+              <button type="button" class="math-symbol-btn" data-insert="\pi">π</button>
+              <button type="button" class="math-symbol-btn" data-insert="\frac{a}{b}">½ frac</button>
+              <button type="button" class="math-symbol-btn" data-insert="()">()</button>
+            </div>
+
+            <!-- Main Input Bar -->
+            <div class="chat-input-capsule p-3 flex flex-col gap-1.5">
+              
+              <!-- Hidden File Input for Multimodal Math Photo -->
+              <input type="file" id="photo-upload-input" accept="image/*" class="hidden">
+              
+              <!-- Full-width Text Input Area -->
+              <div class="w-full min-w-0">
+                <textarea id="chat-input" rows="2" placeholder="Tuliskan langkah pemikiran atau soal matematikamu..." class="w-full bg-transparent border-0 px-1 py-1 text-sm text-slate-800 placeholder-slate-400 focus:outline-none resize-none max-h-48 leading-relaxed"></textarea>
+              </div>
+
+              <!-- Bottom Action Toolbar -->
+              <div class="flex items-center justify-between pt-1 border-t border-slate-100/90 mt-0.5">
+                <!-- Left: Tools (Photo & Whiteboard Scratchpad) -->
+                <div class="flex items-center gap-1.5">
+                  <button type="button" id="btn-upload-photo" title="Unggah foto soal tulisan tangan atau buku paket (kamera/galeri)" class="px-2.5 py-1.5 rounded-xl text-slate-500 hover:text-blue-700 hover:bg-blue-50/80 transition flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+                      <circle cx="12" cy="13" r="3"/>
+                    </svg>
+                    <span class="hidden sm:inline">Foto Soal</span>
+                  </button>
+
+                  <button type="button" id="btn-scratchpad-input-shortcut" title="Buka papan coretan matematika" class="px-2.5 py-1.5 rounded-xl text-slate-500 hover:text-indigo-700 hover:bg-indigo-50/80 transition flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 20h9"/>
+                      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                    </svg>
+                    <span class="hidden sm:inline">Papan Coretan</span>
+                  </button>
+                </div>
+
+                <!-- Right: Send Button -->
+                <div class="flex items-center gap-2">
+                  <button type="button" id="btn-send-chat" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-semibold text-xs transition flex items-center gap-1.5 shadow-sm shadow-blue-600/30 cursor-pointer">
+                    <span>Kirim</span>
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                  </button>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Subtle Key Hint -->
+            <div class="flex items-center justify-between text-[10px] text-slate-400 px-2 mt-1.5">
+              <span>💡 Gunakan simbol di atas atau ketik langsung dalam LaTeX <code class="text-slate-500">$...$</code></span>
+              <span>Tekan <kbd class="bg-slate-100 px-1 py-0.5 rounded border border-slate-200">Enter</kbd> kirim &bull; <kbd class="bg-slate-100 px-1 py-0.5 rounded border border-slate-200">Shift+Enter</kbd> baris baru</span>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+
+      <!-- RIGHT SIDEBAR: PAPAN CORETAN INTERAKTIF (DIGITAL SCRATCHPAD) -->
+      <aside id="whiteboard-panel" class="hidden flex flex-col w-96 border-l border-slate-200/90 bg-white h-full shrink-0 z-20 transition-all duration-300">
+        
+        <!-- Whiteboard Header -->
+        <div class="p-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
+          <div class="flex items-center gap-2">
+            <span class="text-base">✏️</span>
+            <div>
+              <span class="font-bold text-slate-800 text-sm block leading-none">Papan Coretan</span>
+              <span class="text-[10px] text-slate-500 font-medium">Buku Coretan & Grafik Matematika</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-clear-whiteboard" class="text-xs text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 font-semibold transition">
+              Bersihkan
+            </button>
+            <button id="btn-close-whiteboard" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-100 transition" title="Tutup papan">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tool Controls Bar -->
+        <div class="p-2.5 border-b border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <!-- Color Picker -->
+          <div class="flex items-center gap-1.5">
+            <button id="wb-pen-indigo" class="w-6 h-6 rounded-full bg-blue-700 ring-2 ring-blue-300 transition" title="Tinta Biru"></button>
+            <button id="wb-pen-black" class="w-6 h-6 rounded-full bg-slate-900 hover:scale-105 transition" title="Pensil Hitam"></button>
+            <button id="wb-pen-emerald" class="w-6 h-6 rounded-full bg-emerald-600 hover:scale-105 transition" title="Spidol Hijau"></button>
+            <button id="wb-pen-rose" class="w-6 h-6 rounded-full bg-rose-600 hover:scale-105 transition" title="Spidol Merah"></button>
+            <button id="wb-pen-eraser" class="px-2 py-1 bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-100 font-medium text-[11px]" title="Penghapus">
+              🧹 Hapus
+            </button>
+          </div>
+
+          <!-- Background Paper Toggle -->
+          <div class="flex items-center gap-1">
+            <button id="wb-bg-grid" class="px-2 py-1 rounded-lg bg-blue-100 text-blue-800 font-bold text-[10px]">Kotak</button>
+            <button id="wb-bg-ruled" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-[10px]">Garis</button>
+            <button id="wb-bg-blank" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-[10px]">Polos</button>
+          </div>
+        </div>
+
+        <!-- Canvas Container -->
+        <div id="whiteboard-canvas-wrapper" class="flex-1 relative overflow-hidden math-grid-bg bg-white">
+          <canvas id="whiteboard-canvas" class="w-full h-full cursor-crosshair touch-none"></canvas>
+        </div>
+
+        <!-- Whiteboard Footer: Direct Ask with Canvas -->
+        <div class="p-3.5 border-t border-slate-200 bg-slate-50/95 flex flex-col gap-2">
+          <div class="flex items-center justify-between text-[11px] text-slate-500">
+            <span class="flex items-center gap-1 font-medium">
+              <span>💡</span> <span>AI memeriksa coretanmu langkah demi langkah</span>
+            </span>
+            <span id="wb-status-hint" class="text-[10px] text-slate-400 font-semibold">Siap diperiksa</span>
+          </div>
+          <button id="btn-submit-scratchpad-chat" class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-blue-700 via-indigo-700 to-blue-800 hover:from-blue-800 hover:to-indigo-900 text-white text-xs font-bold shadow-sm flex items-center justify-center gap-2 transition cursor-pointer">
+            <span>🔍</span>
+            <span>Periksa Coretan Saya dengan Guru-Sobat</span>
+            <span>➔</span>
+          </button>
+        </div>
+
+      </aside>
+
+      <!-- RIGHT SIDEBAR: RIWAYAT PERCAKAPAN SISWA -->
+      <aside id="history-drawer" class="hidden flex flex-col w-80 md:w-96 border-l border-slate-200/90 bg-white h-full shrink-0 z-20 transition-all duration-300">
+        <!-- Header -->
+        <div class="p-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
+          <div class="flex items-center gap-2">
+            <span class="text-base">📜</span>
+            <div>
+              <span class="font-bold text-slate-800 text-sm block leading-none">Riwayat Belajar Siswa</span>
+              <span class="text-[10px] text-slate-500 font-medium">Sesi Percakapan & Diskusi Tersimpan</span>
+            </div>
+          </div>
+          <button id="btn-close-history" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-100 transition" title="Tutup bilah riwayat">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <!-- Action: New Session button inside drawer -->
+        <div class="p-3 border-b border-slate-100 bg-slate-50/50">
+          <button id="btn-drawer-new-session" class="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-98 text-white font-semibold text-xs transition flex items-center justify-center gap-2 shadow-2xs">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Mulai Percakapan Baru</span>
+          </button>
+        </div>
+
+        <!-- Sessions List -->
+        <div id="history-sessions-list" class="flex-1 overflow-y-auto p-3 space-y-2.5">
+          <!-- Dynamically populated session cards -->
+        </div>
+
+        <!-- Footer -->
+        <div class="p-3 border-t border-slate-200 bg-slate-50 text-[11px] text-slate-500 flex items-center justify-between">
+          <span>Semua diskusi tersimpan otomatis</span>
+          <span class="font-semibold text-slate-700" id="history-total-count">0 sesi</span>
+        </div>
+      </aside>
+
+    </section>
+
+
+    <!-- ======================================================== -->
+    <!-- VIEW 2: PORTAL & DIAGNOSTIK GURU (TEACHER DASHBOARD)     -->
+    <!-- ======================================================== -->
+    <section id="view-teacher" class="hidden h-full overflow-y-auto p-4 md:p-8 bg-slate-50 dots-pattern">
+      <div class="max-w-5xl mx-auto space-y-6">
+        
+        <!-- Header -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200/90 shadow-subtle">
+          <div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="text-2xl">👩‍🏫</span>
+              <h2 class="font-display font-bold text-slate-900 text-xl">Dashboard Diagnostik & Intervensi Guru</h2>
+            </div>
+            <p class="text-xs text-slate-500 max-w-2xl">
+              Pantau kebuntuan kognitif siswa dan upaya pintas jawaban secara real-time. Otomasi perancangan Modul Ajar dan asesmen formatif Kurikulum Merdeka.
+            </p>
+          </div>
+          <button id="btn-refresh-teacher" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 self-start md:self-auto transition border border-slate-200">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+            <span>Segarkan Data</span>
+          </button>
+        </div>
+
+        <!-- 4 Metric KPI Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div class="kpi-stat-card stat-cobalt">
+            <span class="text-xs font-semibold text-slate-500 block">Total Sesi Siswa</span>
+            <div id="stat-total-sessions" class="kpi-number text-blue-700 mt-2">0</div>
+            <span class="text-[11px] text-slate-400 mt-1 block">Sesi belajar aktif</span>
+          </div>
+          <div class="kpi-stat-card stat-teal">
+            <span class="text-xs font-semibold text-slate-500 block">Interaksi Sokrates</span>
+            <div id="stat-total-turns" class="kpi-number text-teal-700 mt-2">0</div>
+            <span class="text-[11px] text-slate-400 mt-1 block">Langkah & pertanyaan dijawab</span>
+          </div>
+          <div class="kpi-stat-card stat-vermilion">
+            <span class="text-xs font-semibold text-slate-500 block">Peringatan Intervensi</span>
+            <div id="stat-active-alerts" class="kpi-number text-rose-600 mt-2">0</div>
+            <span class="text-[11px] text-slate-400 mt-1 block">Perlu pendampingan langsung</span>
+          </div>
+          <div class="kpi-stat-card stat-amber">
+            <span class="text-xs font-semibold text-slate-500 block">Miskonsepsi Terdeteksi</span>
+            <div id="stat-total-struggles" class="kpi-number text-amber-600 mt-2">0</div>
+            <span class="text-[11px] text-slate-400 mt-1 block">Terpetakan otomatis</span>
+          </div>
+        </div>
+
+        <!-- Two Column: Alerts Feed & Misconception Heatmap -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          
+          <!-- Alerts Feed -->
+          <div class="bg-white p-6 rounded-3xl border border-slate-200/90 shadow-subtle flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="font-display font-bold text-slate-900 text-sm">Peringatan Intervensi Guru</h3>
+                <p class="text-xs text-slate-500">Siswa yang mencoba meminta jawaban instan atau buntu kognitif.</p>
+              </div>
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span>
+            </div>
+            
+            <div id="teacher-alerts-container" class="space-y-3 flex-1 overflow-y-auto max-h-96 pr-1">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+
+          <!-- Misconception Heatmap -->
+          <div class="bg-white p-6 rounded-3xl border border-slate-200/90 shadow-subtle flex flex-col">
+            <div class="mb-4">
+              <h3 class="font-display font-bold text-slate-900 text-sm">Peta Miskonsepsi Kelas (Heatmap)</h3>
+              <p class="text-xs text-slate-500">Topik materi dengan frekuensi kebuntuan belajar tertinggi.</p>
+            </div>
+
+            <div id="misconception-heatmap-container" class="space-y-4 flex-1 overflow-y-auto max-h-96 pr-1">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Kurikulum Merdeka Lesson Co-Pilot -->
+        <div class="bg-white p-6 rounded-3xl border border-slate-200/90 shadow-subtle">
+          <div class="mb-5">
+            <div class="flex items-center gap-2">
+              <span class="text-xl">✨</span>
+              <h3 class="font-display font-bold text-slate-900 text-base">Kurikulum Merdeka Lesson Co-Pilot</h3>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">
+              Otomasi perancangan Modul Ajar, asesmen diagnostik awal, dan Lembar Kerja Peserta Didik (LKPD) berdiferensiasi berbasis SIBI.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+            <div>
+              <label for="copilot-fase-select" class="block text-xs font-semibold text-slate-600 mb-1">Fase Sasaran</label>
+              <select id="copilot-fase-select" class="custom-select w-full">
+                <option value="fase_a">Fase A (Kelas 1-2 SD)</option>
+                <option value="fase_b">Fase B (Kelas 3-4 SD)</option>
+                <option value="fase_c">Fase C (Kelas 5-6 SD)</option>
+                <option value="fase_d" selected>Fase D (Kelas 7-9 SMP)</option>
+                <option value="fase_e">Fase E (Kelas 10 SMA)</option>
+                <option value="fase_f">Fase F (Kelas 11-12 SMA)</option>
+              </select>
+            </div>
+            <div>
+              <label for="copilot-topic-input" class="block text-xs font-semibold text-slate-600 mb-1">Topik Matematika</label>
+              <input type="text" id="copilot-topic-input" value="Persamaan Linear Satu Variabel (PLSV)" placeholder="Contoh: Operasi Aljabar, Teorema Pythagoras..." class="w-full text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-800">
+            </div>
+            <div>
+              <label for="copilot-type-select" class="block text-xs font-semibold text-slate-600 mb-1">Jenis Dokumen</label>
+              <select id="copilot-type-select" class="custom-select w-full">
+                <option value="Modul Ajar Berdiferensiasi">Modul Ajar Berdiferensiasi</option>
+                <option value="Soal Latihan & Asesmen Diagnostik">Soal Latihan & Asesmen Diagnostik</option>
+                <option value="Rubrik Penilaian & Pemetaan Miskonsepsi">Rubrik Penilaian Formatif</option>
+              </select>
+            </div>
+            <div>
+              <label for="copilot-tokens-select" class="block text-xs font-semibold text-slate-600 mb-1">Panjang Dokumen (Token)</label>
+              <select id="copilot-tokens-select" class="custom-select w-full">
+                <option value="4096" selected>✨ Lengkap Tuntas (4.096 Token)</option>
+                <option value="6144">📚 Ekstra Detail (6.144 Token)</option>
+                <option value="8192">📑 Komprehensif Penuh (8.192 Token)</option>
+                <option value="2048">⚡ Ringkas (2.048 Token)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex justify-end">
+            <button id="btn-generate-copilot" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition shadow-sm flex items-center gap-2">
+              <span>✨ Susun Dokumen Pembelajaran</span>
+            </button>
+          </div>
+
+          <!-- Co-Pilot Result Container -->
+          <div id="copilot-result-container" class="hidden mt-6 pt-6 border-t border-slate-200">
+            <div class="flex items-center justify-between mb-3">
+              <span class="font-bold text-slate-800 text-xs">Hasil Dokumen Kurikulum Merdeka:</span>
+              <button id="btn-copy-copilot" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-3 py-1.5 rounded-lg border border-slate-300 transition flex items-center gap-1.5">
+                <span>📋</span> <span>Salin Dokumen</span>
+              </button>
+            </div>
+            <div id="copilot-result-content" class="bg-slate-50 p-6 rounded-2xl border border-slate-200 text-sm text-slate-800 leading-relaxed prose max-w-none">
+              <!-- Rendered markdown result -->
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+
+    <!-- ======================================================== -->
+    <!-- VIEW 3: ARSITEKTUR AI & MODEL SWAPPER                    -->
+    <!-- ======================================================== -->
+    <section id="view-settings" class="hidden h-full overflow-y-auto p-4 md:p-8 bg-slate-50 dots-pattern">
+      <div class="max-w-4xl mx-auto space-y-6">
+        
+        <div class="bg-white p-6 rounded-3xl border border-slate-200/90 shadow-subtle">
+          <h2 class="font-display font-bold text-slate-900 text-xl">Arsitektur AI & Model Swapper</h2>
+          <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+            Pilih mesin inferensi sesuai infrastruktur sekolah: gunakan <strong>Google Gemini Frontier</strong> untuk kapasitas cloud multimodal penalaran foto soal matematika, atau alihkan ke <strong>Local SLM (Edge / Zero-Bandwidth)</strong> untuk eksekusi tanpa internet di server proktor ANBK sekolah 3T.
+          </p>
+        </div>
+
+        <!-- Provider Switcher Choice Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          
+          <!-- Radio Card 1: Gemini Frontier -->
+          <label class="relative flex flex-col p-6 bg-white border border-slate-200 rounded-3xl cursor-pointer hover:border-blue-400 transition shadow-subtle group">
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-3">
+                <span class="text-2xl">⚡</span>
+                <div>
+                  <span class="font-bold text-slate-900 text-sm block">Google Gemini Frontier</span>
+                  <span class="text-[11px] text-slate-400">Cloud API & Multimodal Tulisan Tangan</span>
+                </div>
+              </div>
+              <input type="radio" name="provider_choice" value="gemini" id="provider-gemini-radio" class="w-4 h-4 text-blue-600 focus:ring-blue-500">
+            </div>
+            <p class="text-xs text-slate-500 leading-relaxed">
+              Model mutakhir berbasis cloud dengan kecepatan tinggi, penalaran mendalam untuk membaca foto coretan rumus matematika tulisan tangan siswa.
+            </p>
+            <div class="mt-4 flex items-center gap-1.5 text-xs text-blue-700 font-semibold bg-blue-50 px-2.5 py-1 rounded-xl w-fit border border-blue-200/80">
+              <span>●</span> Model: <code>gemini-2.5-flash</code>
+            </div>
+          </label>
+
+          <!-- Radio Card 2: Local SLM Edge -->
+          <label class="relative flex flex-col p-6 bg-white border border-slate-200 rounded-3xl cursor-pointer hover:border-blue-400 transition shadow-subtle group">
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-3">
+                <span class="text-2xl">💻</span>
+                <div>
+                  <span class="font-bold text-slate-900 text-sm block">Local SLM (Edge / Offline)</span>
+                  <span class="text-[11px] text-slate-400">PC Proktor ANBK / Ollama / llama.cpp</span>
+                </div>
+              </div>
+              <input type="radio" name="provider_choice" value="local_slm" id="provider-local-radio" class="w-4 h-4 text-blue-600 focus:ring-blue-500">
+            </div>
+            <p class="text-xs text-slate-500 leading-relaxed">
+              Dijalankan 100% lokal di PC Proktor ANBK atau Mini-PC sekolah tanpa koneksi internet (Zero-Bandwidth). Bebas kuota dan mematuhi UU PDP No. 27/2022.
+            </p>
+            <div class="mt-4 flex items-center gap-1.5 text-xs text-amber-800 font-semibold bg-amber-50 px-2.5 py-1 rounded-xl w-fit border border-amber-200/80">
+              <span>●</span> Mendukung: <code>Gemma 2</code>, <code>Gemma 4</code>, <code>Sahabat-AI</code>
+            </div>
+          </label>
+
+        </div>
+
+        <!-- Configuration Details: Gemini -->
+        <div id="gemini-config-card" class="bg-white p-6 rounded-3xl border border-slate-200 shadow-subtle space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-display font-bold text-slate-900 text-sm">Konfigurasi Google Gemini API</h3>
+            <span class="text-xs bg-blue-100 text-blue-800 px-2.5 py-0.5 rounded-full font-mono font-semibold">Frontier Cloud</span>
+          </div>
+
+          <div>
+            <label for="setting-gemini-key" class="block text-xs font-semibold text-slate-600 mb-1">Gemini API Key</label>
+            <input type="password" id="setting-gemini-key" placeholder="Masukkan API Key (AIzaSy...)" class="w-full text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <span class="text-[11px] text-slate-400 mt-1 block">Kunci disimpan aman secara lokal di file konfigurasi server. Dapatkan di Google AI Studio.</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label for="setting-gemini-model" class="block text-xs font-semibold text-slate-600 mb-1">Pilihan Model Gemini</label>
+              <select id="setting-gemini-model" class="custom-select w-full font-mono text-xs">
+                <option value="gemini-2.5-flash">gemini-2.5-flash (Direkomendasikan)</option>
+                <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+                <option value="gemini-1.5-flash">gemini-1.5-flash</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Model Embedding RAG</label>
+              <input type="text" value="text-embedding-004" disabled class="w-full text-xs font-mono bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-500">
+            </div>
+          </div>
+
+          <div class="pt-2 flex items-center gap-3">
+            <button id="btn-save-gemini" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition">
+              Simpan Konfigurasi Gemini
+            </button>
+            <button id="btn-test-gemini" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs border border-slate-200 transition">
+              Uji Koneksi Gemini
+            </button>
+          </div>
+
+          <div id="gemini-test-result" class="hidden text-xs"></div>
+        </div>
+
+        <!-- Configuration Details: Local SLM -->
+        <div id="local-config-card" class="bg-white p-6 rounded-3xl border border-slate-200 shadow-subtle space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-display font-bold text-slate-900 text-sm">Konfigurasi Local SLM (Ollama / llama.cpp / Edge)</h3>
+            <span class="text-xs bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full font-mono font-semibold">Edge ANBK</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label for="setting-local-url" class="block text-xs font-semibold text-slate-600 mb-1">Base URL Endpoint (OpenAI API Format)</label>
+              <input type="text" id="setting-local-url" value="http://127.0.0.1:11434/v1" class="w-full text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-blue-500">
+              <span class="text-[11px] text-slate-400 mt-1 block">Ollama: <code>http://127.0.0.1:11434/v1</code> &bull; llama.cpp: <code>http://127.0.0.1:8080/v1</code></span>
+            </div>
+            <div>
+              <label for="setting-local-model" class="block text-xs font-semibold text-slate-600 mb-1">Nama Model SLM</label>
+              <input type="text" id="setting-local-model" value="gemma-2-2b-it" class="w-full text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-blue-500">
+              <span class="text-[11px] text-slate-400 mt-1 block">Contoh: <code>gemma-2-2b-it</code>, <code>gemma-4</code>, <code>sahabat-ai-9b</code></span>
+            </div>
+          </div>
+
+          <div class="pt-2 flex items-center gap-3">
+            <button id="btn-save-local" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition">
+              Simpan Konfigurasi Local SLM
+            </button>
+            <button id="btn-test-local" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs border border-slate-200 transition">
+              Uji Koneksi Local SLM
+            </button>
+          </div>
+
+          <div id="local-test-result" class="hidden text-xs"></div>
+        </div>
+
+        <!-- Nusantara Edu-Edge Architectural Blueprint Banner -->
+        <div class="bg-gradient-to-r from-slate-900 to-blue-950 text-white p-6 rounded-3xl shadow-card">
+          <div class="flex items-center gap-3 mb-2">
+            <span class="text-2xl">🇮🇩</span>
+            <h4 class="font-display font-bold text-sm">Arsitektur Nusantara Edu-Edge: Pemerataan Pendidikan Daerah 3T</h4>
+          </div>
+          <p class="text-xs text-slate-300 leading-relaxed mb-4">
+            Platform ini dapat beroperasi tanpa ketergantungan koneksi internet (Zero-Bandwidth Offline Inference) pada PC Proktor ANBK standar (Intel Core i5 / N100 dengan RAM 16GB). Saat terhubung kembali ke jaringan, modul dan telemetri dapat disinkronkan secara aman.
+          </p>
+          <div class="grid grid-cols-3 gap-3 text-center text-xs">
+            <div class="bg-white/10 p-3 rounded-2xl border border-white/10">
+              <span class="font-bold block text-sm">Gemma 2 / 4 SLM</span>
+              <span class="text-blue-200 text-[11px]">18 - 24 token/detik CPU</span>
+            </div>
+            <div class="bg-white/10 p-3 rounded-2xl border border-white/10">
+              <span class="font-bold block text-sm">SQLite + FTS5</span>
+              <span class="text-blue-200 text-[11px]">RAG lokal in-process</span>
+            </div>
+            <div class="bg-white/10 p-3 rounded-2xl border border-white/10">
+              <span class="font-bold block text-sm">UU PDP No. 27/2022</span>
+              <span class="text-blue-200 text-[11px]">Privasi data siswa terjamin</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- APPLICATION SCRIPTS -->
+  <script src="/static/js/student.js?v=3.8"></script>
+  <script src="/static/js/teacher.js?v=3.8"></script>
+  <script src="/static/js/settings.js?v=3.8"></script>
+  <script src="/static/js/app.js?v=3.8"></script>
+</body>
+</html>
