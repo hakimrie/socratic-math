@@ -100,7 +100,9 @@ const SettingsManager = {
         if (key) payload.gemini_api_key = key;
         
         await this.savePartial(payload);
-        alert("Konfigurasi Google Gemini berhasil disimpan!");
+        if (typeof window.showToast === 'function') {
+          window.showToast('Konfigurasi Google Gemini berhasil disimpan!', 'success');
+        }
         document.getElementById('setting-gemini-key').value = '';
         await this.loadSettings();
       });
@@ -153,7 +155,9 @@ const SettingsManager = {
           local_slm_base_url: url,
           local_slm_model: model
         });
-        alert("Konfigurasi Local SLM berhasil disimpan!");
+        if (typeof window.showToast === 'function') {
+          window.showToast('Konfigurasi Local SLM berhasil disimpan!', 'success');
+        }
         await this.loadSettings();
       });
     }

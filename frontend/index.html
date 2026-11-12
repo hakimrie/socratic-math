@@ -5,19 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Guru-Sobat &bull; Socratic Math AI (Nusantara Edu-Edge)</title>
   
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Precompiled Offline Tailwind CSS (Zero Runtime JIT Overhead & 100% Offline ANBK Ready) -->
+  <link rel="stylesheet" href="/static/vendor/tailwind.min.css?v=4.0">
   
-  <!-- KaTeX CSS & JS for High-Fidelity Math Rendering -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
-  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <!-- Local Vendor KaTeX CSS & JS for High-Fidelity Offline Math Rendering -->
+  <link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
+  <script src="/static/vendor/katex/katex.min.js"></script>
+  <script src="/static/vendor/katex/auto-render.min.js"></script>
   
-  <!-- Marked.js for Markdown -->
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <!-- Local Vendor Marked.js for Markdown -->
+  <script src="/static/vendor/marked/marked.min.js"></script>
   
   <!-- App Stylesheet -->
-  <link rel="stylesheet" href="/static/css/style.css?v=3.8">
+  <link rel="stylesheet" href="/static/css/style.css?v=4.0">
 </head>
 <body class="bg-slate-50 text-slate-800 flex flex-col h-screen overflow-hidden antialiased">
 
@@ -212,81 +212,114 @@
       <!-- CENTER CHAT & LEARNING CANVAS -->
       <div class="flex-1 flex flex-col h-full overflow-hidden bg-slate-50 dots-pattern relative">
         
-        <!-- Active Topic Ribbon -->
-        <div class="bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 md:px-6 py-2.5 shrink-0 flex items-center justify-between shadow-2xs z-10">
-          <div class="flex items-center gap-2 truncate">
-            <button id="btn-show-sidebar" class="hidden text-slate-500 hover:text-slate-800 p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 mr-1" title="Buka Bilah Kurikulum">
+        <!-- Active Topic Ribbon & 4-Step Socratic Progress Tracker -->
+        <div class="bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 md:px-6 py-2 shrink-0 flex flex-wrap items-center justify-between gap-2 shadow-2xs z-10">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <button id="btn-show-sidebar" class="hidden text-slate-500 hover:text-slate-800 p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 mr-1 shrink-0" title="Buka Bilah Kurikulum">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
             </button>
             <span class="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-blue-100/80 text-blue-800 shrink-0 border border-blue-200" id="ribbon-fase-badge">Fase D</span>
             <span class="text-xs font-semibold text-slate-800 truncate" id="ribbon-topic-name">Persamaan Linear Satu Variabel (PLSV)</span>
           </div>
 
-          <div class="flex items-center gap-2">
+          <!-- 4-Step Polya / Socratic Problem Solving Progress Tracker -->
+          <div id="socratic-step-tracker" class="hidden xl:flex items-center gap-1 bg-slate-100/90 border border-slate-200/80 rounded-xl p-1 text-[11px] font-semibold" role="group" aria-label="Tahap Pemecahan Masalah Matematika">
+            <button type="button" class="socratic-stage-pill active" data-stage="1" title="Tahap 1: Identifikasi apa yang diketahui & ditanyakan pada soal">
+              <span class="stage-num">1</span> <span>Pahami Soal</span>
+            </button>
+            <span class="text-slate-300 text-[10px]">➔</span>
+            <button type="button" class="socratic-stage-pill" data-stage="2" title="Tahap 2: Susun model matematika atau pilih konsep/rumus">
+              <span class="stage-num">2</span> <span>Susun Model</span>
+            </button>
+            <span class="text-slate-300 text-[10px]">➔</span>
+            <button type="button" class="socratic-stage-pill" data-stage="3" title="Tahap 3: Kerjakan operasi perhitungan langkah demi langkah">
+              <span class="stage-num">3</span> <span>Uji Hitungan</span>
+            </button>
+            <span class="text-slate-300 text-[10px]">➔</span>
+            <button type="button" class="socratic-stage-pill" data-stage="4" title="Tahap 4: Periksa kembali kebenaran hasil akhir">
+              <span class="stage-num">4</span> <span>Cek Hasil</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
             <!-- New Session Button -->
             <button id="btn-new-session" class="text-xs text-blue-700 hover:text-blue-800 bg-blue-50/80 hover:bg-blue-100 border border-blue-200/90 px-2.5 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 transition shadow-2xs" title="Mulai sesi belajar baru">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
-              <span>Sesi Baru</span>
+              <span class="hidden sm:inline">Sesi Baru</span>
             </button>
 
             <!-- Conversation History Button -->
             <button id="btn-toggle-history" class="text-xs text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 px-2.5 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 transition shadow-2xs" title="Lihat riwayat percakapan sesi sebelumnya">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg>
-              <span>Riwayat</span>
+              <span class="hidden sm:inline">Riwayat</span>
               <span id="history-count-badge" class="hidden text-[10px] bg-blue-600 text-white font-bold px-1.5 py-0.5 rounded-full leading-none">0</span>
             </button>
 
             <!-- Clear Current Chat -->
-            <button id="btn-clear-chat" class="text-xs text-slate-400 hover:text-rose-600 px-2.5 py-1.5 rounded-xl hover:bg-rose-50 transition font-medium flex items-center gap-1" title="Bersihkan Percakapan Sesi Ini">
+            <button id="btn-clear-chat" class="text-xs text-slate-400 hover:text-rose-600 px-2 py-1.5 rounded-xl hover:bg-rose-50 transition font-medium flex items-center gap-1" title="Bersihkan Percakapan Sesi Ini">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-              <span>Reset</span>
+              <span class="hidden md:inline">Reset</span>
             </button>
           </div>
         </div>
 
         <!-- Scrollable Messages Container (Centered Max-Width Layout) -->
-        <div id="chat-messages" class="flex-1 overflow-y-auto p-4 md:p-6 space-y-5">
+        <div id="chat-messages" class="flex-1 overflow-y-auto p-4 md:p-6 space-y-5 relative scroll-smooth">
           <div class="max-w-3xl mx-auto w-full space-y-4" id="chat-stream-inner">
             <!-- Messages dynamically injected -->
           </div>
+
+          <!-- Floating Scroll-to-Bottom Pill for Long Dialogues -->
+          <button id="btn-scroll-bottom" type="button" class="hidden fixed bottom-36 right-8 z-30 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold px-3.5 py-2 rounded-full shadow-lg flex items-center gap-1.5 transition cursor-pointer">
+            <span>⬇</span> <span>Ke Pesan Terbaru</span>
+          </button>
         </div>
 
         <!-- Tangga Bantuan Sokratik (Scaffolding Hint Ladder) -->
-        <div class="px-4 py-1.5 shrink-0 z-10">
-          <div class="max-w-3xl mx-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
-            <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
-              <span>🪜</span> <span>Tangga Bantuan:</span>
-            </span>
-            <button id="btn-hint-step" class="suggestion-pill" data-scaffold="level_2_langkah_awal" title="Minta petunjuk langkah awal tanpa membocorkan jawaban">
-              <span>💡</span> 1. Langkah Awal
-            </button>
-            <button id="btn-hint-concept" class="suggestion-pill" data-scaffold="level_1_konsep" title="Tanyakan konsep atau rumus yang relevan">
-              <span>📐</span> 2. Rumus & Pola
-            </button>
-            <button id="btn-hint-analogy" class="suggestion-pill" data-scaffold="level_3_analogi" title="Minta contoh angka kecil atau analogi sehari-hari">
-              <span>🍎</span> 3. Contoh Nyata
-            </button>
-            <button id="btn-hint-breakdown" class="suggestion-pill" data-scaffold="level_4_pecah_langkah" title="Pecah soal menjadi 2 langkah sederhana">
-              <span>🧩</span> 4. Pecah Langkah
-            </button>
-            <button id="btn-hint-stuck" class="suggestion-pill hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300" data-scaffold="adaptive" title="Beri tahu AI jika kamu merasa buntu total">
-              <span>🤔</span> Saya Buntu
-            </button>
-            <button id="btn-hint-open-whiteboard" class="suggestion-pill bg-indigo-50/80 text-indigo-700 border-indigo-200 hover:bg-indigo-100" title="Buka papan coretan matematika">
-              <span>✏️</span> Coret di Papan
+        <div class="px-4 py-1 shrink-0 z-10">
+          <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
+              <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
+                <span>🪜</span> <span class="hidden sm:inline">Tangga Bantuan:</span>
+              </span>
+              <button id="btn-hint-step" class="suggestion-pill" data-scaffold="level_2_langkah_awal" title="Minta petunjuk langkah awal tanpa membocorkan jawaban">
+                <span>💡</span> 1. Langkah Awal
+              </button>
+              <button id="btn-hint-concept" class="suggestion-pill" data-scaffold="level_1_konsep" title="Tanyakan konsep atau rumus yang relevan">
+                <span>📐</span> 2. Rumus & Pola
+              </button>
+              <button id="btn-hint-analogy" class="suggestion-pill" data-scaffold="level_3_analogi" title="Minta contoh angka kecil atau analogi sehari-hari">
+                <span>🍎</span> 3. Contoh Nyata
+              </button>
+              <button id="btn-hint-breakdown" class="suggestion-pill" data-scaffold="level_4_pecah_langkah" title="Pecah soal menjadi 2 langkah sederhana">
+                <span>🧩</span> 4. Pecah Langkah
+              </button>
+              <button id="btn-hint-stuck" class="suggestion-pill hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300" data-scaffold="adaptive" title="Beri tahu AI jika kamu merasa buntu total">
+                <span>🤔</span> Saya Buntu
+              </button>
+              <button id="btn-hint-open-whiteboard" class="suggestion-pill bg-indigo-50/80 text-indigo-700 border-indigo-200 hover:bg-indigo-100" title="Buka papan coretan matematika">
+                <span>✏️</span> Coret di Papan
+              </button>
+            </div>
+
+            <!-- Toggle Math Symbol Dock (Saves vertical space on 1366x768 laptops) -->
+            <button id="btn-toggle-symbol-dock" type="button" aria-expanded="true" aria-controls="math-symbol-dock" class="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-blue-700 hover:border-blue-300 transition flex items-center gap-1 shadow-2xs cursor-pointer" title="Tampilkan atau sembunyikan bilah simbol matematika">
+              <span>⌨️</span> <span class="hidden sm:inline">Simbol</span>
             </button>
           </div>
         </div>
 
         <!-- Bottom Mathematical Input Capsule with Math Symbol Dock -->
-        <div class="p-4 pt-1 pb-5 shrink-0 z-10">
+        <div class="px-4 pt-0.5 pb-3 md:pb-4 shrink-0 z-10">
           <div class="max-w-3xl mx-auto flex flex-col">
             
-            <!-- MATH SYMBOL DOCK (Quick Inserter for formulas) -->
-            <div class="math-symbol-dock">
+            <!-- MATH SYMBOL DOCK (Quick Inserter for formulas, Collapsible) -->
+            <div id="math-symbol-dock" class="math-symbol-dock is-expanded">
               <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">Simbol:</span>
-              <button type="button" class="math-symbol-btn" data-insert="x²">x²</button>
-              <button type="button" class="math-symbol-btn" data-insert="\sqrt{}">√x</button>
+              <button type="button" class="math-symbol-btn" data-insert="x^2" title="Kuadrat">x²</button>
+              <button type="button" class="math-symbol-btn" data-insert="^{}" data-cursor-offset="-1" title="Pangkat">xⁿ</button>
+              <button type="button" class="math-symbol-btn" data-insert="\sqrt{}" data-cursor-offset="-1" title="Akar Kuadrat">√x</button>
+              <button type="button" class="math-symbol-btn" data-insert="\frac{}{}" data-cursor-offset="-3" title="Pecahan a/b">ᵃ/ᵦ</button>
               <button type="button" class="math-symbol-btn" data-insert="x">x</button>
               <button type="button" class="math-symbol-btn" data-insert="y">y</button>
               <button type="button" class="math-symbol-btn" data-insert=" + ">+</button>
@@ -298,19 +331,33 @@
               <button type="button" class="math-symbol-btn" data-insert="\le">≤</button>
               <button type="button" class="math-symbol-btn" data-insert="\ge">≥</button>
               <button type="button" class="math-symbol-btn" data-insert="\pi">π</button>
-              <button type="button" class="math-symbol-btn" data-insert="\frac{a}{b}">½ frac</button>
-              <button type="button" class="math-symbol-btn" data-insert="()">()</button>
+              <button type="button" class="math-symbol-btn" data-insert="^\circ" title="Derajat Sudut">°</button>
+              <button type="button" class="math-symbol-btn" data-insert="()" data-cursor-offset="-1">()</button>
             </div>
 
             <!-- Main Input Bar -->
-            <div class="chat-input-capsule p-3 flex flex-col gap-1.5">
+            <div class="chat-input-capsule p-2.5 md:p-3 flex flex-col gap-1.5">
               
               <!-- Hidden File Input for Multimodal Math Photo -->
               <input type="file" id="photo-upload-input" accept="image/*" class="hidden">
+
+              <!-- Inline Photo Attachment Preview Bar (Replaces blocking browser prompt) -->
+              <div id="photo-attachment-preview" class="hidden items-center justify-between gap-3 p-2 rounded-xl bg-blue-50/90 border border-blue-200/90 text-xs">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <img id="photo-preview-thumb" src="" alt="Pratinjau Foto Soal" class="w-11 h-11 object-cover rounded-lg border border-blue-300 bg-white shrink-0" />
+                  <div class="min-w-0">
+                    <span id="photo-preview-name" class="font-bold text-blue-950 block truncate text-xs">foto_soal.jpg</span>
+                    <span class="text-[11px] text-blue-700 block">Tambahkan catatan di bawah lalu klik <strong>Kirim</strong></span>
+                  </div>
+                </div>
+                <button type="button" id="btn-cancel-photo" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition shrink-0" title="Batalkan lampiran foto">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
               
               <!-- Full-width Text Input Area -->
               <div class="w-full min-w-0">
-                <textarea id="chat-input" rows="2" placeholder="Tuliskan langkah pemikiran atau soal matematikamu..." class="w-full bg-transparent border-0 px-1 py-1 text-sm text-slate-800 placeholder-slate-400 focus:outline-none resize-none max-h-48 leading-relaxed"></textarea>
+                <textarea id="chat-input" rows="2" placeholder="Tuliskan langkah pemikiran, ketik soal, atau tempel (Ctrl+V) gambar soal..." class="w-full bg-transparent border-0 px-1 py-0.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none resize-none max-h-36 leading-relaxed"></textarea>
               </div>
 
               <!-- Bottom Action Toolbar -->
@@ -336,7 +383,7 @@
 
                 <!-- Right: Send Button -->
                 <div class="flex items-center gap-2">
-                  <button type="button" id="btn-send-chat" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-semibold text-xs transition flex items-center gap-1.5 shadow-sm shadow-blue-600/30 cursor-pointer">
+                  <button type="button" id="btn-send-chat" class="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-semibold text-xs transition flex items-center gap-1.5 shadow-sm shadow-blue-600/30 cursor-pointer">
                     <span>Kirim</span>
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
                   </button>
@@ -346,8 +393,8 @@
             </div>
 
             <!-- Subtle Key Hint -->
-            <div class="flex items-center justify-between text-[10px] text-slate-400 px-2 mt-1.5">
-              <span>💡 Gunakan simbol di atas atau ketik langsung dalam LaTeX <code class="text-slate-500">$...$</code></span>
+            <div class="hidden sm:flex items-center justify-between text-[10px] text-slate-400 px-2 mt-1">
+              <span>💡 Gunakan simbol di atas atau ketik dalam LaTeX <code class="text-slate-500">$...$</code></span>
               <span>Tekan <kbd class="bg-slate-100 px-1 py-0.5 rounded border border-slate-200">Enter</kbd> kirim &bull; <kbd class="bg-slate-100 px-1 py-0.5 rounded border border-slate-200">Shift+Enter</kbd> baris baru</span>
             </div>
 
@@ -368,11 +415,17 @@
               <span class="text-[10px] text-slate-500 font-medium">Buku Coretan & Grafik Matematika</span>
             </div>
           </div>
-          <div class="flex items-center gap-1.5">
-            <button id="btn-clear-whiteboard" class="text-xs text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 font-semibold transition">
+          <div class="flex items-center gap-1">
+            <button id="btn-undo-whiteboard" type="button" class="text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-100 px-2 py-1 rounded-lg border border-slate-200 font-semibold transition disabled:opacity-40" title="Urungkan goresan terakhir (Undo)" disabled>
+              ↩️ Urung
+            </button>
+            <button id="btn-clear-whiteboard" type="button" class="text-xs text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg border border-rose-200 font-semibold transition" title="Bersihkan seluruh papan">
               Bersihkan
             </button>
-            <button id="btn-close-whiteboard" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-100 transition" title="Tutup papan">
+            <button id="btn-expand-whiteboard" type="button" class="hidden md:inline-flex text-slate-500 hover:text-blue-700 p-1 rounded-lg hover:bg-slate-100 transition" title="Perlebar / Kembalikan ukuran papan coretan">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+            </button>
+            <button id="btn-close-whiteboard" type="button" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-100 transition" title="Tutup papan">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
             </button>
           </div>
@@ -769,10 +822,13 @@
 
   </main>
 
+  <!-- NON-BLOCKING TOAST NOTIFICATION CONTAINER -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none" aria-live="polite"></div>
+
   <!-- APPLICATION SCRIPTS -->
-  <script src="/static/js/student.js?v=3.8"></script>
-  <script src="/static/js/teacher.js?v=3.8"></script>
-  <script src="/static/js/settings.js?v=3.8"></script>
-  <script src="/static/js/app.js?v=3.8"></script>
+  <script src="/static/js/student.js?v=4.2"></script>
+  <script src="/static/js/teacher.js?v=4.2"></script>
+  <script src="/static/js/settings.js?v=4.2"></script>
+  <script src="/static/js/app.js?v=4.2"></script>
 </body>
 </html>

@@ -18,6 +18,13 @@ const StudentApp = {
   isEraser: false,
   penColor: '#1d4ed8',
   penSize: 3,
+  whiteboardHistory: [],
+  isWhiteboardExpanded: false,
+
+  // Multimodal inline attachment state & Socratic stage
+  pendingImageFile: null,
+  pendingImagePreviewUrl: null,
+  currentSocraticStage: 1,
 
   async init() {
     // 1. Initialize or restore session ID from localStorage
@@ -561,7 +568,7 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
     if (!streamInner) return;
 
     const msgDiv = document.createElement('div');
-    msgDiv.className = `flex gap-3.5 mb-4 ${role === 'user' ? 'justify-end' : 'justify-start'}`;
+    msgDiv.className = `chat-msg-row flex gap-3.5 mb-4 ${role === 'user' ? 'justify-end' : 'justify-start'}`;
 
     const avatar = role === 'user' 
       ? `<div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-700 to-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-sm">
@@ -577,7 +584,7 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
     if (role === 'user') {
       msgDiv.innerHTML = `
         <div class="chat-bubble-user text-white px-4 py-3 max-w-[85%] md:max-w-[75%] text-[14px] leading-relaxed">
-          ${customHtml || this.formatMathAndMarkdown(text)}
+          ${customHtml || this.formatMathAndMarkdown(text, false, false)}
         </div>
         ${avatar}
       `;
@@ -589,20 +596,25 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
             <div class="flex items-center gap-2 font-bold text-xs text-amber-800 mb-1.5">
               <span>🛡️</span> <span>Prinsip Pendampingan Sokrates Guru-Sobat</span>
             </div>
-            <div class="text-[13.5px] font-medium leading-relaxed">${this.formatMathAndMarkdown(text)}</div>
+            <div class="text-[13.5px] font-medium leading-relaxed">${this.formatMathAndMarkdown(text, false, false)}</div>
           </div>
         `;
       } else {
         bodyHtml = `
           <div class="chat-bubble-assistant text-slate-800 p-4 md:p-5 max-w-[90%] md:max-w-[85%]">
-            <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-100">
+            <div class="flex items-center justify-between gap-2 mb-2 pb-1.5 border-b border-slate-100">
               <span class="text-[11px] font-bold text-blue-800 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-100 flex items-center gap-1.5">
                 <span>🌱</span> Guru-Sobat Tutor
               </span>
-              <span class="text-[10px] text-slate-400">Kurikulum Merdeka</span>
+              <div class="flex items-center gap-2">
+                <button type="button" class="btn-tts-speak text-[11px] font-semibold px-2 py-0.5 rounded-lg border border-slate-200 text-slate-600 hover:text-blue-700 hover:border-blue-300 transition flex items-center gap-1 cursor-pointer" title="Dengarkan penjelasan Guru-Sobat (Suara Bahasa Indonesia)">
+                  <span>🔊</span> <span>Baca</span>
+                </button>
+                <span class="text-[10px] text-slate-400 hidden sm:inline">Kurikulum Merdeka</span>
+              </div>
             </div>
             <div class="message-content text-[14px] text-slate-700 leading-relaxed space-y-2">
-              ${this.formatMathAndMarkdown(text)}
+              ${this.formatMathAndMarkdown(text, false, true)}
             </div>
           </div>
         `;
@@ -612,45 +624,59 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
         ${avatar}
         ${bodyHtml}
       `;
+
+      const ttsBtn = msgDiv.querySelector('.btn-tts-speak');
+      if (ttsBtn && typeof window.speakMathText === 'function') {
+        ttsBtn.addEventListener('click', () => window.speakMathText(text, ttsBtn));
+      }
     }
 
     streamInner.appendChild(msgDiv);
-    chatContainer.scrollTop = chatContainer.scrollHeight;
+    this.scrollToBottom(true);
     this.renderMathInElement(msgDiv);
     return msgDiv;
   },
 
-  formatMathAndMarkdown(text) {
+  isNearBottom(threshold = 150) {
+    const chatContainer = document.getElementById('chat-messages');
+    if (!chatContainer) return true;
+    return (chatContainer.scrollHeight - chatContainer.scrollTop - chatContainer.clientHeight) < threshold;
+  },
+
+  scrollToBottom(force = false) {
+    const chatContainer = document.getElementById('chat-messages');
+    if (!chatContainer) return;
+    if (force || this.isNearBottom(160)) {
+      requestAnimationFrame(() => {
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+      });
+    }
+  },
+
+  updateSocraticStage(stageNum = null) {
+    if (stageNum === null) {
+      // Automatically infer problem-solving stage from conversation depth
+      const userTurnCount = this.messages.filter(m => m.role === 'user').length;
+      if (userTurnCount <= 1) stageNum = 1;
+      else if (userTurnCount === 2) stageNum = 2;
+      else if (userTurnCount <= 4) stageNum = 3;
+      else stageNum = 4;
+    }
+    this.currentSocraticStage = stageNum;
+    const pills = document.querySelectorAll('.socratic-stage-pill');
+    pills.forEach(pill => {
+      const s = parseInt(pill.dataset.stage || '1', 10);
+      pill.classList.toggle('active', s === stageNum);
+      pill.classList.toggle('completed', s < stageNum);
+    });
+  },
+
+  formatMathAndMarkdown(text, isStreaming = false, highlightQuestion = false) {
     if (!text) return '';
     if (typeof window.formatMathAndMarkdown === 'function') {
-      return window.formatMathAndMarkdown(text);
+      return window.formatMathAndMarkdown(text, isStreaming, highlightQuestion);
     }
-    // Fallback logic
-    let cleaned = text.replace(/\[(?:Apresiasi\/Refleksi\s*Hangat|Petunjuk\/Klarifikasi\s*Langkah|Satu\s*Pertanyaan\s*Pemantik\s*Fokus)\]\s*/gi, '');
-    cleaned = cleaned
-      .replace(/```(?:latex|math|tex)?\s*([\s\S]+?)\s*```/gi, (match, inner) => {
-        if (inner.includes('$') || inner.includes('\\frac') || inner.includes('\\sqrt') || inner.includes('\\times')) {
-          return inner.trim();
-        }
-        return match;
-      })
-      .replace(/`+(\$\$[\s\S]+?\$\$|\$[^\`\n\r]+?\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\))`+/g, '$1');
-
-    const mathTokens = [];
-    let protectedText = cleaned.replace(/(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\])/g, (match) => {
-      const placeholder = `MATHBLOCKTOKEN${mathTokens.length}TOKEN`;
-      mathTokens.push(match);
-      return placeholder;
-    });
-    protectedText = protectedText.replace(/(\\\([\s\S]+?\\\)|(?<!\\)\$([^\$\n\r]+?)\$)/g, (match) => {
-      const placeholder = `MATHINLINETOKEN${mathTokens.length}TOKEN`;
-      mathTokens.push(match);
-      return placeholder;
-    });
-    let html = typeof marked !== 'undefined' ? marked.parse(protectedText) : protectedText.replace(/\n/g, '<br/>');
-    return html.replace(/MATH(BLOCK|INLINE)TOKEN(\d+)TOKEN/g, (match, type, idx) => {
-      return mathTokens[parseInt(idx, 10)] || match;
-    });
+    return text;
   },
 
   renderMathInElement(element) {
@@ -666,6 +692,21 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
   initMathSymbolDock() {
     const buttons = document.querySelectorAll('.math-symbol-btn');
     const input = document.getElementById('chat-input');
+    const dock = document.getElementById('math-symbol-dock');
+    const toggleBtn = document.getElementById('btn-toggle-symbol-dock');
+
+    if (toggleBtn && dock) {
+      toggleBtn.addEventListener('click', () => {
+        const isExpanded = dock.classList.toggle('is-expanded');
+        toggleBtn.setAttribute('aria-expanded', String(isExpanded));
+        if (!isExpanded) {
+          dock.setAttribute('inert', '');
+        } else {
+          dock.removeAttribute('inert');
+        }
+      });
+    }
+
     if (!input) return;
 
     buttons.forEach(btn => {
@@ -674,13 +715,14 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
         const symbol = btn.getAttribute('data-insert');
         if (!symbol) return;
 
-        const start = input.selectionStart || input.value.length;
-        const end = input.selectionEnd || input.value.length;
+        const cursorOffset = parseInt(btn.getAttribute('data-cursor-offset') || '0', 10);
+        const start = input.selectionStart ?? input.value.length;
+        const end = input.selectionEnd ?? input.value.length;
         const currentVal = input.value;
 
         input.value = currentVal.substring(0, start) + symbol + currentVal.substring(end);
         input.focus({ preventScroll: true });
-        const nextPos = start + symbol.length;
+        const nextPos = Math.max(0, start + symbol.length + cursorOffset);
         input.setSelectionRange(nextPos, nextPos);
       });
     });
@@ -689,10 +731,27 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
   async sendMessage(customText = null, customScaffoldLevel = null) {
     if (this.isStreaming) return;
     const input = document.getElementById('chat-input');
-    const text = customText || input.value.trim();
+
+    // If a photo attachment is staged in the inline preview bar, send multimodal request
+    if (this.pendingImageFile && !customText) {
+      const fileToSend = this.pendingImageFile;
+      const previewToSend = this.pendingImagePreviewUrl;
+      const caption = (input && input.value.trim())
+        ? input.value.trim()
+        : 'Bimbing saya memahami soal pada foto ini langkah demi langkah.';
+      if (input) {
+        input.value = '';
+        input.style.height = 'auto';
+      }
+      this.clearStagedPhoto(false);
+      await this.handleImageUpload(fileToSend, caption, previewToSend);
+      return;
+    }
+
+    const text = customText || (input ? input.value.trim() : '');
     if (!text) return;
 
-    if (!customText) {
+    if (!customText && input) {
       input.value = '';
       input.style.height = 'auto';
     }
@@ -707,13 +766,13 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
     // Append user message
     this.appendMessage('user', text);
     this.messages.push({ role: 'user', content: text });
+    this.updateSocraticStage();
 
     // Create streaming placeholder card
     const streamInner = document.getElementById('chat-stream-inner');
-    const chatContainer = document.getElementById('chat-messages');
     
     const assistantDiv = document.createElement('div');
-    assistantDiv.className = 'flex gap-3.5 mb-4 justify-start';
+    assistantDiv.className = 'chat-msg-row flex gap-3.5 mb-4 justify-start';
     assistantDiv.innerHTML = `
       <div class="relative shrink-0">
         <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-800 to-teal-700 text-white flex items-center justify-center font-bold text-sm shadow-sm ring-2 ring-blue-50">
@@ -722,13 +781,18 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
         <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white"></span>
       </div>
       <div class="chat-bubble-assistant text-slate-800 p-4 md:p-5 max-w-[90%] md:max-w-[85%]">
-        <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-100">
+        <div class="flex items-center justify-between gap-2 mb-2 pb-1.5 border-b border-slate-100">
           <span class="text-[11px] font-bold text-blue-800 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-100 flex items-center gap-1.5">
             <span>🌱</span> Guru-Sobat Tutor
           </span>
-          <span class="text-[10px] text-slate-400">Kurikulum Merdeka</span>
+          <div class="flex items-center gap-2">
+            <button type="button" class="btn-tts-speak hidden text-[11px] font-semibold px-2 py-0.5 rounded-lg border border-slate-200 text-slate-600 hover:text-blue-700 hover:border-blue-300 transition items-center gap-1 cursor-pointer" title="Dengarkan penjelasan Guru-Sobat (Suara Bahasa Indonesia)">
+              <span>🔊</span> <span>Baca</span>
+            </button>
+            <span class="text-[10px] text-slate-400 hidden sm:inline">Kurikulum Merdeka</span>
+          </div>
         </div>
-        <div class="message-content text-[14px] text-slate-700 leading-relaxed">
+        <div class="message-content text-[14px] text-slate-700 leading-relaxed space-y-2">
           <span class="inline-flex gap-1.5 items-center py-1">
             <span class="w-2 h-2 rounded-full bg-blue-500 typing-dot"></span>
             <span class="w-2 h-2 rounded-full bg-blue-500 typing-dot"></span>
@@ -738,12 +802,68 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
       </div>
     `;
     streamInner.appendChild(assistantDiv);
-    chatContainer.scrollTop = chatContainer.scrollHeight;
+    this.scrollToBottom(true);
 
     const contentContainer = assistantDiv.querySelector('.message-content');
     this.isStreaming = true;
     let fullReply = '';
     let guardrailTriggered = false;
+
+    // P0 Low-End Device Optimization: RAF + Time-Throttled Stream Renderer (~110ms)
+    // Prevents synchronous layout thrashing and redundant KaTeX AST rebuilds on every SSE token.
+    let renderPending = false;
+    let streamCompleted = false;
+    let streamTimerId = null;
+    let streamRafId = null;
+    let lastRenderTime = 0;
+    const RENDER_INTERVAL_MS = 110;
+
+    const cancelPendingStreamRender = () => {
+      renderPending = false;
+      if (streamTimerId !== null) {
+        clearTimeout(streamTimerId);
+        streamTimerId = null;
+      }
+      if (streamRafId !== null) {
+        cancelAnimationFrame(streamRafId);
+        streamRafId = null;
+      }
+    };
+
+    const flushStreamRender = (isFinal = false) => {
+      if (streamCompleted && !isFinal) return;
+      renderPending = false;
+      lastRenderTime = performance.now();
+      if (!fullReply && !isFinal) return;
+      contentContainer.innerHTML = this.formatMathAndMarkdown(fullReply, !isFinal, isFinal && !guardrailTriggered);
+      if (isFinal) {
+        contentContainer.querySelectorAll('.typing-cursor, .math-streaming-preview').forEach(el => el.remove());
+      }
+      this.renderMathInElement(contentContainer);
+      this.scrollToBottom(false);
+    };
+
+    const scheduleStreamRender = () => {
+      if (renderPending || streamCompleted) return;
+      const elapsed = performance.now() - lastRenderTime;
+      if (elapsed >= RENDER_INTERVAL_MS) {
+        renderPending = true;
+        streamRafId = requestAnimationFrame(() => {
+          streamRafId = null;
+          flushStreamRender(false);
+        });
+      } else {
+        renderPending = true;
+        streamTimerId = setTimeout(() => {
+          streamTimerId = null;
+          if (streamCompleted) return;
+          streamRafId = requestAnimationFrame(() => {
+            streamRafId = null;
+            flushStreamRender(false);
+          });
+        }, RENDER_INTERVAL_MS - elapsed);
+      }
+    };
 
     try {
       const response = await fetch('/api/chat/message', {
@@ -803,9 +923,7 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
                   thinkingContainer = null;
                 }
                 fullReply += data.chunk;
-                contentContainer.innerHTML = this.formatMathAndMarkdown(fullReply);
-                this.renderMathInElement(contentContainer);
-                chatContainer.scrollTop = chatContainer.scrollHeight;
+                scheduleStreamRender();
               }
 
               if (data.guardrail_triggered) {
@@ -833,6 +951,21 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
 
       if (thinkingContainer) {
         thinkingContainer.remove();
+      }
+
+      // Cancel any pending throttled stream timer/RAF before final pass
+      streamCompleted = true;
+      cancelPendingStreamRender();
+
+      // Final high-fidelity pass once stream is complete
+      flushStreamRender(true);
+
+      // Enable Read-Aloud TTS button on completed assistant bubble
+      const ttsBtn = assistantDiv.querySelector('.btn-tts-speak');
+      if (ttsBtn && fullReply && typeof window.speakMathText === 'function') {
+        ttsBtn.classList.remove('hidden');
+        ttsBtn.classList.add('flex');
+        ttsBtn.addEventListener('click', () => window.speakMathText(fullReply, ttsBtn));
       }
 
       if (guardrailTriggered) {
@@ -904,17 +1037,46 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
         });
       }
     } finally {
+      streamCompleted = true;
+      cancelPendingStreamRender();
       this.isStreaming = false;
+      contentContainer.querySelectorAll('.typing-cursor, .math-streaming-preview').forEach(el => el.remove());
       this.renderMathInElement(contentContainer);
       this.updateSessionsCountBadge();
     }
+  },
+
+  saveWhiteboardSnapshot() {
+    if (!this.whiteboardCanvas || !this.whiteboardCtx) return;
+    if (this.whiteboardCanvas.width === 0 || this.whiteboardCanvas.height === 0) return;
+    try {
+      const snap = this.whiteboardCtx.getImageData(0, 0, this.whiteboardCanvas.width, this.whiteboardCanvas.height);
+      this.whiteboardHistory.push(snap);
+      if (this.whiteboardHistory.length > 10) {
+        this.whiteboardHistory.shift();
+      }
+      const undoBtn = document.getElementById('btn-undo-whiteboard');
+      if (undoBtn) undoBtn.disabled = this.whiteboardHistory.length === 0;
+    } catch (e) {
+      console.warn("Whiteboard snapshot warning:", e);
+    }
+  },
+
+  undoWhiteboard() {
+    if (!this.whiteboardCtx || !this.whiteboardCanvas || this.whiteboardHistory.length === 0) return;
+    const prevSnap = this.whiteboardHistory.pop();
+    if (prevSnap) {
+      this.whiteboardCtx.putImageData(prevSnap, 0, 0);
+    }
+    const undoBtn = document.getElementById('btn-undo-whiteboard');
+    if (undoBtn) undoBtn.disabled = this.whiteboardHistory.length === 0;
   },
 
   initWhiteboard() {
     this.whiteboardCanvas = document.getElementById('whiteboard-canvas');
     if (!this.whiteboardCanvas) return;
 
-    this.whiteboardCtx = this.whiteboardCanvas.getContext('2d');
+    this.whiteboardCtx = this.whiteboardCanvas.getContext('2d', { willReadFrequently: true });
     this.resizeCanvas();
     window.addEventListener('resize', () => this.resizeCanvas());
 
@@ -932,6 +1094,8 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
     };
 
     const startDraw = (e) => {
+      if (e.cancelable && e.type.startsWith('touch')) e.preventDefault();
+      this.saveWhiteboardSnapshot();
       this.isDrawing = true;
       const pos = getPos(e);
       if (this.isEraser) {
@@ -952,6 +1116,7 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
 
     const draw = (e) => {
       if (!this.isDrawing) return;
+      if (e.cancelable && e.type.startsWith('touch')) e.preventDefault();
       const pos = getPos(e);
       ctx.lineTo(pos.x, pos.y);
       ctx.stroke();
@@ -969,8 +1134,8 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
     canvas.addEventListener('mouseup', stopDraw);
     canvas.addEventListener('mouseleave', stopDraw);
 
-    canvas.addEventListener('touchstart', startDraw, { passive: true });
-    canvas.addEventListener('touchmove', draw, { passive: true });
+    canvas.addEventListener('touchstart', startDraw, { passive: false });
+    canvas.addEventListener('touchmove', draw, { passive: false });
     canvas.addEventListener('touchend', stopDraw);
   },
 
@@ -1022,8 +1187,19 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
 
   clearWhiteboard() {
     if (!this.whiteboardCtx || !this.whiteboardCanvas) return;
+    if (!this.isCanvasBlank()) {
+      this.saveWhiteboardSnapshot();
+    }
     this.whiteboardCtx.clearRect(0, 0, this.whiteboardCanvas.width, this.whiteboardCanvas.height);
     this.whiteboardCtx.beginPath();
+  },
+
+  toggleWhiteboardExpand() {
+    const wbPanel = document.getElementById('whiteboard-panel');
+    if (!wbPanel) return;
+    this.isWhiteboardExpanded = !this.isWhiteboardExpanded;
+    wbPanel.classList.toggle('wb-expanded', this.isWhiteboardExpanded);
+    setTimeout(() => this.resizeCanvas(), 220);
   },
 
   isCanvasBlank() {
@@ -1062,12 +1238,15 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
     const chipsDiv = document.createElement('div');
     chipsDiv.className = 'assistant-quick-chips mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-xs text-slate-500';
     chipsDiv.innerHTML = `
-      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">Aksi Cepat:</span>
+      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">Respon Cepat:</span>
       <button type="button" class="chip-ask-hint suggestion-pill text-[11px] py-1 px-2.5 bg-blue-50/80 text-blue-700 border-blue-200/80 hover:bg-blue-100 cursor-pointer shadow-2xs">
         <span>💡</span> Butuh Clue
       </button>
       <button type="button" class="chip-ask-analogy suggestion-pill text-[11px] py-1 px-2.5 bg-amber-50/80 text-amber-800 border-amber-200/80 hover:bg-amber-100 cursor-pointer shadow-2xs">
         <span>🍎</span> Contoh Angka Kecil
+      </button>
+      <button type="button" class="chip-check-step suggestion-pill text-[11px] py-1 px-2.5 bg-emerald-50/80 text-emerald-800 border-emerald-200/80 hover:bg-emerald-100 cursor-pointer shadow-2xs">
+        <span>✅</span> Cek Pemahamanku
       </button>
       <button type="button" class="chip-open-wb suggestion-pill text-[11px] py-1 px-2.5 bg-indigo-50/80 text-indigo-700 border-indigo-200/80 hover:bg-indigo-100 cursor-pointer shadow-2xs">
         <span>✏️</span> Coret di Papan
@@ -1082,11 +1261,60 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
       this.sendMessage('🍎 Bisakah kamu buatkan analogi atau contoh dengan angka yang lebih kecil agar saya lebih paham?', 'level_3_analogi');
     });
 
+    chipsDiv.querySelector('.chip-check-step').addEventListener('click', () => {
+      const input = document.getElementById('chat-input');
+      if (input) {
+        input.value = 'Menurut perhitunganku, langkah selanjutnya adalah ';
+        input.focus();
+      }
+    });
+
     chipsDiv.querySelector('.chip-open-wb').addEventListener('click', () => {
       this.toggleWhiteboard();
     });
 
     assistantBubble.appendChild(chipsDiv);
+  },
+
+  stagePhotoAttachment(file) {
+    if (!file) return;
+    if (this.pendingImagePreviewUrl) {
+      URL.revokeObjectURL(this.pendingImagePreviewUrl);
+    }
+    this.pendingImageFile = file;
+    this.pendingImagePreviewUrl = URL.createObjectURL(file);
+
+    const previewBar = document.getElementById('photo-attachment-preview');
+    const thumb = document.getElementById('photo-preview-thumb');
+    const nameEl = document.getElementById('photo-preview-name');
+    const input = document.getElementById('chat-input');
+
+    if (thumb) thumb.src = this.pendingImagePreviewUrl;
+    if (nameEl) nameEl.textContent = file.name || 'foto_soal_matematika.png';
+    if (previewBar) {
+      previewBar.classList.remove('hidden');
+      previewBar.classList.add('flex');
+    }
+    if (input) {
+      if (!input.value.trim()) {
+        input.value = 'Bimbing saya memahami soal pada foto ini langkah demi langkah.';
+      }
+      input.focus();
+      input.select();
+    }
+  },
+
+  clearStagedPhoto(revoke = true) {
+    if (revoke && this.pendingImagePreviewUrl) {
+      URL.revokeObjectURL(this.pendingImagePreviewUrl);
+    }
+    this.pendingImageFile = null;
+    this.pendingImagePreviewUrl = null;
+    const previewBar = document.getElementById('photo-attachment-preview');
+    if (previewBar) {
+      previewBar.classList.add('hidden');
+      previewBar.classList.remove('flex');
+    }
   },
 
   bindEvents() {
@@ -1116,6 +1344,39 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
     if (scaffoldSelect) {
       scaffoldSelect.addEventListener('change', (e) => {
         this.scaffoldingLevel = e.target.value;
+      });
+    }
+
+    // 4-Step Socratic Problem-Solving Stage Pills
+    const stepTracker = document.getElementById('socratic-step-tracker');
+    if (stepTracker) {
+      const stagePrompts = {
+        1: '🔍 Mari kita mulai dari Tahap 1 (Pahami Soal): Bantu saya mengidentifikasi apa saja informasi yang diketahui dan apa yang ditanyakan pada soal ini.',
+        2: '📐 Mari masuk ke Tahap 2 (Susun Model): Konsep atau model persamaan matematika apa yang tepat untuk menghubungkan informasi pada soal ini?',
+        3: '✏️ Mari lanjut ke Tahap 3 (Uji Hitungan): Bimbing saya menyusun langkah perhitungan dari model matematika tadi satu per satu.',
+        4: '✅ Mari lakukan Tahap 4 (Cek Hasil): Bagaimana cara kita memeriksa kembali apakah hasil perhitungan tadi sudah masuk akal dan tepat?'
+      };
+      stepTracker.addEventListener('click', (e) => {
+        const pill = e.target.closest('.socratic-stage-pill');
+        if (!pill) return;
+        const stage = parseInt(pill.dataset.stage || '1', 10);
+        this.updateSocraticStage(stage);
+        if (stagePrompts[stage]) {
+          this.sendMessage(stagePrompts[stage]);
+        }
+      });
+    }
+
+    // Scroll-to-Bottom Floating Pill Listener
+    const chatContainer = document.getElementById('chat-messages');
+    const btnScrollBottom = document.getElementById('btn-scroll-bottom');
+    if (chatContainer && btnScrollBottom) {
+      chatContainer.addEventListener('scroll', () => {
+        const isUp = !this.isNearBottom(180);
+        btnScrollBottom.classList.toggle('hidden', !isUp);
+      }, { passive: true });
+      btnScrollBottom.addEventListener('click', () => {
+        this.scrollToBottom(true);
       });
     }
 
@@ -1149,6 +1410,31 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
           this.sendMessage();
         }
       });
+
+      // Support pasting screenshots/images directly into chat input (Ctrl+V)
+      input.addEventListener('paste', (e) => {
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            e.preventDefault();
+            const blob = item.getAsFile();
+            if (blob) {
+              const pastedFile = new File([blob], 'tangkapan_soal.png', { type: blob.type });
+              this.stagePhotoAttachment(pastedFile);
+              if (typeof window.showToast === 'function') {
+                window.showToast('Gambar soal ditempelkan. Klik Kirim untuk mulai membahas!', 'info');
+              }
+            }
+            break;
+          }
+        }
+      });
+    }
+
+    const btnCancelPhoto = document.getElementById('btn-cancel-photo');
+    if (btnCancelPhoto) {
+      btnCancelPhoto.addEventListener('click', () => this.clearStagedPhoto(true));
     }
 
     // Sesi Baru Buttons
@@ -1190,6 +1476,7 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
         if (confirm("Bersihkan tampilan percakapan sesi ini? (Riwayat tetap tersimpan di server)")) {
           document.getElementById('chat-stream-inner').innerHTML = '';
           this.messages = [];
+          this.updateSocraticStage(1);
           this.addWelcomeMessage();
         }
       });
@@ -1263,6 +1550,8 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
     const btnToggleTop = document.getElementById('btn-toggle-whiteboard-top');
     const btnScratchShortcut = document.getElementById('btn-scratchpad-input-shortcut');
     const btnCloseWb = document.getElementById('btn-close-whiteboard');
+    const btnUndoWb = document.getElementById('btn-undo-whiteboard');
+    const btnExpandWb = document.getElementById('btn-expand-whiteboard');
 
     if (btnToggleTop) {
       btnToggleTop.onclick = (e) => {
@@ -1281,6 +1570,12 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
         e.preventDefault();
         this.toggleWhiteboard();
       };
+    }
+    if (btnUndoWb) {
+      btnUndoWb.addEventListener('click', () => this.undoWhiteboard());
+    }
+    if (btnExpandWb) {
+      btnExpandWb.addEventListener('click', () => this.toggleWhiteboardExpand());
     }
 
     // Whiteboard Clear & Pen Colors
@@ -1394,7 +1689,9 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
               hintSpan.className = 'text-[10px] text-slate-400 font-semibold';
             }, 3000);
           }
-          alert('Papan coretan masih kosong! Corat-coret dulu perhitungan atau sketsa grafikmu sebelum diperiksa ya ✏️');
+          if (typeof window.showToast === 'function') {
+            window.showToast('Papan coretan masih kosong! Tulis dulu perhitungan atau sketsamu ✏️', 'warning');
+          }
           return;
         }
 
@@ -1417,15 +1714,15 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
       });
     }
 
-    // Multimodal Image Upload
+    // Multimodal Image Upload (Stages inline preview bar instead of blocking window.prompt)
     const photoInput = document.getElementById('photo-upload-input');
     const btnUploadPhoto = document.getElementById('btn-upload-photo');
     if (btnUploadPhoto && photoInput) {
       btnUploadPhoto.addEventListener('click', () => photoInput.click());
-      photoInput.addEventListener('change', async (e) => {
+      photoInput.addEventListener('change', (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        await this.handleImageUpload(file);
+        this.stagePhotoAttachment(file);
         photoInput.value = '';
       });
     }
@@ -1437,10 +1734,7 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
       ? "Guru-Sobat, tolong periksa langkah coretan matematika saya di papan coretan ini. Apakah alur perhitungan saya sudah benar?"
       : "Bimbing saya memahami soal pada foto ini langkah demi langkah.";
 
-    const promptText = customPrompt || prompt(
-      "Ketikkan petunjuk atau bagian mana yang ingin kamu tanyakan (atau biarkan default):", 
-      defaultPrompt
-    ) || defaultPrompt;
+    const promptText = customPrompt || defaultPrompt;
     
     const imgUrl = previewUrl || URL.createObjectURL(file);
     const userCardHtml = `
@@ -1457,6 +1751,7 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
 
     this.appendMessage('user', promptText, false, userCardHtml);
     this.messages.push({ role: 'user', content: `[Mengunggah ${isScratchpad ? 'Coretan Papan Tulis' : 'Foto Soal'}]: ${promptText}` });
+    this.updateSocraticStage();
 
     const formData = new FormData();
     formData.append('session_id', this.sessionId);
@@ -1468,10 +1763,9 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
     formData.append('file', file);
 
     const streamInner = document.getElementById('chat-stream-inner');
-    const chatContainer = document.getElementById('chat-messages');
 
     const loadingDiv = document.createElement('div');
-    loadingDiv.className = 'flex gap-3.5 mb-4 justify-start';
+    loadingDiv.className = 'chat-msg-row flex gap-3.5 mb-4 justify-start';
     loadingDiv.innerHTML = `
       <div class="relative shrink-0">
         <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-800 to-teal-700 text-white flex items-center justify-center font-bold text-sm shadow-sm ring-2 ring-blue-50">
@@ -1486,7 +1780,7 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
       </div>
     `;
     streamInner.appendChild(loadingDiv);
-    chatContainer.scrollTop = chatContainer.scrollHeight;
+    this.scrollToBottom(true);
 
     try {
       const res = await fetch('/api/chat/multimodal', {

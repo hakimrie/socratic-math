@@ -169,7 +169,9 @@ const TeacherDashboard = {
         const resultContent = document.getElementById('copilot-result-content');
 
         if (!topic) {
-          alert("Silakan masukkan topik matematika terlebih dahulu.");
+          if (typeof window.showToast === 'function') {
+            window.showToast('Silakan masukkan topik matematika terlebih dahulu.', 'warning');
+          }
           return;
         }
 
