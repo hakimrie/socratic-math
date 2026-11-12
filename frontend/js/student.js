@@ -866,6 +866,64 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
     };
 
     try {
+      const useFirebaseHybrid = window.SettingsManager?.isFirebaseHybridActive?.() && window.FirebaseHybridAI?.isConfigured?.();
+
+      if (useFirebaseHybrid) {
+        let inferenceSource = null;
+        await new Promise((resolve, reject) => {
+          window.FirebaseHybridAI.streamSocraticChat({
+            faseId: this.currentFase,
+            topicName: this.currentTopicName,
+            scaffoldingLevel: activeScaffold,
+            messages: this.messages,
+            onChunk: (chunkText) => {
+              fullReply += chunkText;
+              scheduleStreamRender();
+            },
+            onDone: (meta) => {
+              guardrailTriggered = Boolean(meta?.guardrailTriggered);
+              inferenceSource = meta?.inferenceSource || null;
+              resolve();
+            },
+            onError: (err) => reject(err)
+          });
+        });
+
+        streamCompleted = true;
+        cancelPendingStreamRender();
+        flushStreamRender(true);
+
+        if (inferenceSource && inferenceSource !== 'GUARDRAIL') {
+          const srcBadge = document.createElement('div');
+          const isLocalNano = inferenceSource === 'ON_DEVICE';
+          srcBadge.className = isLocalNano
+            ? 'mb-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200'
+            : 'mb-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-800 border border-blue-200';
+          srcBadge.innerHTML = isLocalNano
+            ? '<span>🟢</span><span>On-Device &bull; Gemini Nano</span>'
+            : '<span>☁️</span><span>Cloud Fallback &bull; Gemini</span>';
+          contentContainer.parentNode.insertBefore(srcBadge, contentContainer);
+        }
+
+        const ttsBtn = assistantDiv.querySelector('.btn-tts-speak');
+        if (ttsBtn && fullReply && typeof window.speakMathText === 'function') {
+          ttsBtn.classList.remove('hidden');
+          ttsBtn.classList.add('flex');
+          ttsBtn.addEventListener('click', () => window.speakMathText(fullReply, ttsBtn));
+        }
+
+        if (guardrailTriggered) {
+          const badge = document.createElement('div');
+          badge.className = 'mb-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300';
+          badge.innerHTML = '🛡️ <span>Pedagogical Guardrail: Memandu Proses Berpikir</span>';
+          contentContainer.parentNode.insertBefore(badge, contentContainer);
+        }
+
+        this.messages.push({ role: 'assistant', content: fullReply });
+        this.attachAssistantQuickChips(assistantDiv.querySelector('.chat-bubble-assistant'));
+        return;
+      }
+
       const response = await fetch('/api/chat/message', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1783,13 +1841,40 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
     this.scrollToBottom(true);
 
     try {
-      const res = await fetch('/api/chat/multimodal', {
-        method: 'POST',
-        body: formData
-      });
-      const data = await res.json();
+      const useFirebaseHybrid = window.SettingsManager?.isFirebaseHybridActive?.() && window.FirebaseHybridAI?.isConfigured?.();
+
+      let data;
+      if (useFirebaseHybrid) {
+        data = await window.FirebaseHybridAI.analyzeMultimodal({
+          faseId: this.currentFase,
+          topicName: this.currentTopicName,
+          prompt: promptText,
+          imageFile: file
+        });
+      } else {
+        const res = await fetch('/api/chat/multimodal', {
+          method: 'POST',
+          body: formData
+        });
+        data = await res.json();
+      }
+
       if (loadingDiv.parentNode) streamInner.removeChild(loadingDiv);
       const assistantDiv = this.appendMessage('assistant', data.reply, data.guardrail_triggered);
+      if (useFirebaseHybrid && assistantDiv) {
+        const bubble = assistantDiv.querySelector('.chat-bubble-assistant');
+        if (bubble) {
+          const srcBadge = document.createElement('div');
+          const isLocal = data.inferenceSource === 'ON_DEVICE';
+          srcBadge.className = isLocal
+            ? 'mb-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200'
+            : 'mb-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-800 border border-blue-200';
+          srcBadge.innerHTML = isLocal
+            ? '<span>🟢</span><span>On-Device &bull; Gemini Nano</span>'
+            : '<span>☁️</span><span>Cloud Vision &bull; Gemini</span>';
+          bubble.insertBefore(srcBadge, bubble.firstChild);
+        }
+      }
       this.messages.push({ role: 'assistant', content: data.reply });
       if (assistantDiv) {
         this.attachAssistantQuickChips(assistantDiv.querySelector('.chat-bubble-assistant'));

@@ -1,21 +1,50 @@
 // Settings and Provider Management
 const SettingsManager = {
   currentConfig: null,
+  PROVIDER_STORAGE_KEY: 'guru_sobat_provider_mode',
+
+  isFirebaseHybridActive() {
+    return localStorage.getItem(this.PROVIDER_STORAGE_KEY) === 'firebase_hybrid';
+  },
 
   async init() {
     await this.loadSettings();
     this.bindEvents();
+    this.refreshChromeNanoStatus();
   },
 
   async loadSettings() {
     try {
       const res = await fetch('/api/settings');
-      if (!res.ok) throw new Error("Gagal memuat pengaturan");
-      this.currentConfig = await res.json();
-      this.render();
-      this.updateNavbarBadge();
+      if (res.ok) {
+        this.currentConfig = await res.json();
+      }
     } catch (e) {
-      console.error("Settings load error:", e);
+      console.warn("Backend settings unavailable, using client-side defaults:", e);
+    }
+    if (!this.currentConfig) {
+      this.currentConfig = { llm_provider: 'firebase_hybrid', gemini_model: 'gemini-2.5-flash', local_slm_model: 'gemma-2-2b-it' };
+    }
+    if (this.isFirebaseHybridActive()) {
+      this.currentConfig.llm_provider = 'firebase_hybrid';
+    }
+    this.render();
+    this.updateNavbarBadge();
+  },
+
+  async refreshChromeNanoStatus() {
+    const pill = document.getElementById('chrome-nano-status-pill');
+    if (!pill || !window.FirebaseHybridAI) return;
+    const res = await window.FirebaseHybridAI.checkChromeNanoAvailability();
+    if (res.supported && (res.status === 'available' || res.status === 'readily')) {
+      pill.className = 'text-xs bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-emerald-200';
+      pill.textContent = '🟢 Chrome Gemini Nano: Siap (On-Device)';
+    } else if (res.supported && (res.status === 'downloadable' || res.status === 'downloading' || res.status === 'after-download')) {
+      pill.className = 'text-xs bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-amber-200';
+      pill.textContent = `⏳ Chrome Gemini Nano: ${res.status}`;
+    } else {
+      pill.className = 'text-xs bg-blue-50 text-blue-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-blue-200';
+      pill.textContent = '☁️ Nano Tidak Terdeteksi (Auto Cloud Fallback)';
     }
   },
 
@@ -23,25 +52,51 @@ const SettingsManager = {
     const cfg = this.currentConfig;
     if (!cfg) return;
 
-    // Set Provider Radio
-    const isGemini = cfg.llm_provider === 'gemini';
+    const activeProvider = this.isFirebaseHybridActive() ? 'firebase_hybrid' : (cfg.llm_provider || 'gemini');
+    const isFirebase = activeProvider === 'firebase_hybrid';
+    const isGemini = activeProvider === 'gemini';
+    const isLocal = activeProvider === 'local_slm';
+
+    const radioFirebase = document.getElementById('provider-firebase-radio');
     const radioGemini = document.getElementById('provider-gemini-radio');
     const radioLocal = document.getElementById('provider-local-radio');
+    if (radioFirebase) radioFirebase.checked = isFirebase;
     if (radioGemini) radioGemini.checked = isGemini;
-    if (radioLocal) radioLocal.checked = !isGemini;
+    if (radioLocal) radioLocal.checked = isLocal;
 
     // Provider config visibility & highlighting
+    const firebaseCard = document.getElementById('firebase-config-card');
     const geminiCard = document.getElementById('gemini-config-card');
     const localCard = document.getElementById('local-config-card');
+    if (firebaseCard) {
+      firebaseCard.classList.toggle('ring-2', isFirebase);
+      firebaseCard.classList.toggle('ring-emerald-500/70', isFirebase);
+      firebaseCard.classList.toggle('border-emerald-300', isFirebase);
+    }
     if (geminiCard) {
       geminiCard.classList.toggle('ring-2', isGemini);
       geminiCard.classList.toggle('ring-blue-500/70', isGemini);
       geminiCard.classList.toggle('border-blue-300', isGemini);
     }
     if (localCard) {
-      localCard.classList.toggle('ring-2', !isGemini);
-      localCard.classList.toggle('ring-amber-500/70', !isGemini);
-      localCard.classList.toggle('border-amber-300', !isGemini);
+      localCard.classList.toggle('ring-2', isLocal);
+      localCard.classList.toggle('ring-amber-500/70', isLocal);
+      localCard.classList.toggle('border-amber-300', isLocal);
+    }
+
+    // Populate Firebase Hybrid fields
+    if (window.FirebaseHybridAI) {
+      const fbCfg = window.FirebaseHybridAI.getConfig();
+      const jsonEl = document.getElementById('setting-firebase-json');
+      const modeEl = document.getElementById('setting-firebase-mode');
+      const modelEl = document.getElementById('setting-firebase-model');
+      const appCheckEl = document.getElementById('setting-firebase-appcheck');
+      if (jsonEl && fbCfg.firebaseConfig && !jsonEl.value) {
+        jsonEl.value = JSON.stringify(fbCfg.firebaseConfig, null, 2);
+      }
+      if (modeEl) modeEl.value = fbCfg.inferenceMode || 'prefer_on_device';
+      if (modelEl) modelEl.value = fbCfg.cloudModel || 'gemini-2.5-flash';
+      if (appCheckEl && fbCfg.appCheckSiteKey) appCheckEl.value = fbCfg.appCheckSiteKey;
     }
 
     // Gemini inputs
@@ -64,7 +119,14 @@ const SettingsManager = {
     const badge = document.getElementById('active-model-badge');
     if (!badge || !this.currentConfig) return;
 
-    if (this.currentConfig.llm_provider === 'gemini') {
+    if (this.isFirebaseHybridActive()) {
+      const fbCfg = window.FirebaseHybridAI ? window.FirebaseHybridAI.getConfig() : { inferenceMode: 'prefer_on_device', cloudModel: 'gemini-2.5-flash' };
+      badge.innerHTML = `
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span class="font-semibold text-slate-800 text-xs">Hybrid AI</span>
+        <span class="text-[10px] bg-emerald-100 text-emerald-900 px-1.5 py-0.5 rounded font-mono font-medium">Nano &harr; ${fbCfg.cloudModel || 'gemini-2.5-flash'}</span>
+      `;
+    } else if (this.currentConfig.llm_provider === 'gemini') {
       badge.innerHTML = `
         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
         <span class="font-semibold text-slate-800 text-xs">Gemini Frontier</span>
@@ -85,10 +147,89 @@ const SettingsManager = {
     radios.forEach(r => {
       r.addEventListener('change', async (e) => {
         const val = e.target.value;
-        await this.savePartial({ llm_provider: val });
+        if (val === 'firebase_hybrid') {
+          localStorage.setItem(this.PROVIDER_STORAGE_KEY, 'firebase_hybrid');
+        } else {
+          localStorage.setItem(this.PROVIDER_STORAGE_KEY, val);
+          try {
+            await this.savePartial({ llm_provider: val });
+          } catch (_) {}
+        }
         await this.loadSettings();
       });
     });
+
+    // Save Firebase Hybrid Config
+    const btnSaveFirebase = document.getElementById('btn-save-firebase');
+    if (btnSaveFirebase) {
+      btnSaveFirebase.addEventListener('click', async () => {
+        const jsonRaw = document.getElementById('setting-firebase-json').value.trim();
+        const mode = document.getElementById('setting-firebase-mode').value;
+        const model = document.getElementById('setting-firebase-model').value;
+        const appCheckKey = document.getElementById('setting-firebase-appcheck').value.trim();
+
+        let parsedConfig = null;
+        if (jsonRaw) {
+          try {
+            parsedConfig = JSON.parse(jsonRaw);
+          } catch (err) {
+            if (typeof window.showToast === 'function') {
+              window.showToast('Format JSON firebaseConfig tidak valid!', 'error');
+            }
+            return;
+          }
+        }
+
+        if (window.FirebaseHybridAI) {
+          window.FirebaseHybridAI.saveConfig({
+            ...(parsedConfig ? { firebaseConfig: parsedConfig } : {}),
+            inferenceMode: mode,
+            cloudModel: model,
+            appCheckSiteKey: appCheckKey
+          });
+        }
+        localStorage.setItem(this.PROVIDER_STORAGE_KEY, 'firebase_hybrid');
+        if (typeof window.showToast === 'function') {
+          window.showToast('Firebase Hybrid AI aktif! (Gemini Nano ↔ Cloud Fallback)', 'success');
+        }
+        await this.loadSettings();
+        this.refreshChromeNanoStatus();
+      });
+    }
+
+    // Test Firebase Hybrid Inference
+    const btnTestFirebase = document.getElementById('btn-test-firebase');
+    if (btnTestFirebase) {
+      btnTestFirebase.addEventListener('click', async () => {
+        const statusBox = document.getElementById('firebase-test-result');
+        statusBox.classList.remove('hidden');
+        statusBox.innerHTML = '<span class="text-slate-500">Menguji Firebase AI Logic Hybrid Inference...</span>';
+
+        if (!window.FirebaseHybridAI) {
+          statusBox.innerHTML = '<div class="text-rose-700">Module FirebaseHybridAI belum dimuat.</div>';
+          return;
+        }
+
+        const res = await window.FirebaseHybridAI.testConnection();
+        if (res.success) {
+          const srcLabel = res.inferenceSource === 'ON_DEVICE'
+            ? '🟢 ON_DEVICE (Chrome Gemini Nano)'
+            : `☁️ ${res.inferenceSource} (Cloud Gemini Fallback)`;
+          statusBox.innerHTML = `
+            <div class="text-emerald-800 bg-emerald-50 p-3 rounded-xl border border-emerald-200 space-y-1">
+              <div>✅ <strong>Hybrid Inference Berhasil!</strong> Sumber: <strong>${srcLabel}</strong> | Latensi: <strong>${res.latencyMs} ms</strong></div>
+              <div class="text-[11px] text-slate-600 italic">"${res.text}"</div>
+            </div>
+          `;
+        } else {
+          statusBox.innerHTML = `
+            <div class="text-rose-800 bg-rose-50 p-3 rounded-xl border border-rose-200">
+              ❌ <strong>Gagal:</strong> ${res.error}
+            </div>
+          `;
+        }
+      });
+    }
 
     // Save Gemini Config
     const btnSaveGemini = document.getElementById('btn-save-gemini');
