@@ -440,20 +440,20 @@ private fun GuruSobatTopHeader(
 
             if (showNewSessionButton) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = GuruSobatColors.BiruIndigo,
-                    shadowElevation = 1.dp,
+                    shape = CircleShape,
+                    color = GuruSobatColors.SurfaceContainerHigh,
                     modifier = Modifier
                         .padding(end = 4.dp)
-                        .size(34.dp)
+                        .size(36.dp)
+                        .clip(CircleShape)
                         .clickable { onStartNewSession() }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Default.Add,
                             contentDescription = strings.newSessionDesc,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+                            tint = GuruSobatColors.BiruIndigo,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
