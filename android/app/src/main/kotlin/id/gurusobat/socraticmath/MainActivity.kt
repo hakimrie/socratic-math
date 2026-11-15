@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
@@ -153,6 +154,7 @@ fun GuruSobatRootApp(
 
                 ModalNavigationDrawer(
                     drawerState = drawerState,
+                    gesturesEnabled = vm.activeTab != WorkspaceTab.SCRATCHPAD,
                     drawerContent = {
                         ModalDrawerSheet(
                             drawerContainerColor = GuruSobatColors.Surface
@@ -171,11 +173,17 @@ fun GuruSobatRootApp(
                 ) {
                     Scaffold(
                         topBar = {
-                            GuruSobatTopHeader(
-                                showNewSessionButton = vm.activeTab == WorkspaceTab.STUDENT || vm.activeTab == WorkspaceTab.SCRATCHPAD,
-                                onOpenDrawer = { scope.launch { drawerState.open() } },
-                                onStartNewSession = { vm.startNewSession() }
-                            )
+                            if (vm.activeTab == WorkspaceTab.SCRATCHPAD) {
+                                ScratchpadTopHeader(
+                                    onBack = { vm.activeTab = WorkspaceTab.STUDENT }
+                                )
+                            } else {
+                                GuruSobatTopHeader(
+                                    showNewSessionButton = vm.activeTab == WorkspaceTab.STUDENT,
+                                    onOpenDrawer = { scope.launch { drawerState.open() } },
+                                    onStartNewSession = { vm.startNewSession() }
+                                )
+                            }
                         },
                     bottomBar = {
                         if (vm.canAccessTab(WorkspaceTab.TEACHER)) {
@@ -456,6 +464,78 @@ private fun GuruSobatTopHeader(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScratchpadTopHeader(
+    onBack: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    Surface(
+        color = GuruSobatColors.Surface.copy(alpha = 0.96f),
+        shadowElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(horizontal = 8.dp, vertical = 8.dp)
+                .fillMaxWidth()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = strings.tabStudent,
+                        tint = GuruSobatColors.BiruIndigo
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = strings.whiteboardTitle,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    color = GuruSobatColors.BiruIndigo,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = GuruSobatColors.SurfaceContainerHigh,
+                modifier = Modifier.padding(end = 4.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(GuruSobatColors.ZamrudNano)
+                    )
+                    Text(
+                        text = strings.whiteboardLiveBadge,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = GuruSobatColors.BiruIndigo
+                    )
                 }
             }
         }
