@@ -47,7 +47,7 @@ enum class HybridModeOption(
 ) {
     PREFER_ON_DEVICE(
         "prefer_on_device",
-        "PREFER_ON_DEVICE (Rekomendasi)",
+        "PREFER_ON_DEVICE",
         "Gemini Nano → Cloud Fallback",
         "Prioritaskan eksekusi lokal Gemini Nano (Android AICore) untuk chat Sokratik berlatensi rendah & bebas kuota; otomatis beralih ke Cloud Gemini jika perangkat tidak mendukung atau membutuhkan penalaran lanjutan."
     ),

@@ -85,10 +85,13 @@ dependencies {
   // Material Icons Extended for rich educational UI
   implementation("androidx.compose.material:material-icons-extended")
 
-  // Firebase AI Logic & Hybrid On-Device Inference (Gemini Nano + Cloud Fallback)
+  // Firebase AI Logic, Auth, Firestore & Hybrid On-Device Inference (Gemini Nano + Cloud Fallback)
   implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
   implementation("com.google.firebase:firebase-ai")
   implementation("com.google.firebase:firebase-ai-ondevice:16.0.0-beta07")
+  implementation("com.google.firebase:firebase-auth")
+  implementation("com.google.firebase:firebase-firestore")
   implementation("com.google.firebase:firebase-appcheck-playintegrity")
   implementation("com.google.firebase:firebase-appcheck-debug")
+  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
 }

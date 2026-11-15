@@ -11,66 +11,90 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 object GuruSobatColors {
-    val KertasBuku = Color(0xFFF8FAFC)
-    val GridLine = Color(0xFFE2E8F0)
-    val TintaSamudra = Color(0xFF0F172A)
-    val BiruIndigo = Color(0xFF1E3A8A)
-    val LangitFrontier = Color(0xFF2563EB)
-    val LangitSoft = Color(0xFFDBEAFE)
-    val ZamrudNano = Color(0xFF059669)
-    val ZamrudSoft = Color(0xFFD1FAE5)
-    val KunyitNusantara = Color(0xFFD97706)
-    val KunyitSoft = Color(0xFFFEF3C7)
-    val MerahIntervensi = Color(0xFFE11D48)
-    val MerahSoft = Color(0xFFFFE4E6)
-    val SlateMuted = Color(0xFF64748B)
+    // Colors matching Google Stitch 'Guru-Sobat Math Tutor UI' design tokens
+    val KertasBuku = Color(0xFFFAF8FF)           // Stitch surface & background
+    val Surface = Color(0xFFFAF8FF)              // Stitch surface alias
+    val SurfaceCard = Color(0xFFFFFFFF)          // Stitch surface-container-lowest
+    val SurfaceLow = Color(0xFFF2F3FF)           // Stitch surface-container-low
+    val SurfaceContainerLow = Color(0xFFF2F3FF)  // Stitch surface-container-low alias
+    val SurfaceContainer = Color(0xFFEAEDFF)     // Stitch surface-container
+    val SurfaceHigh = Color(0xFFE2E7FF)          // Stitch surface-container-high
+    val SurfaceContainerHigh = Color(0xFFE2E7FF) // Stitch surface-container-high alias
+    val SurfaceContainerHighest = Color(0xFFDAE2FD) // Stitch surface-container-highest
+    val GridLine = Color(0xFFDAE2FD)             // Stitch subtle major grid outline
+    val GridSubLine = Color(0xFFE2E7FF)          // Stitch millimeter sub-grid outline
+    val Outline = Color(0xFF757682)              // Stitch outline
+    val OutlineVariant = Color(0xFFC5C5D3)       // Stitch outline-variant
+
+    val TintaSamudra = Color(0xFF131B2E)         // Stitch on-surface
+    val SlateMuted = Color(0xFF444651)           // Stitch on-surface-variant
+
+    val BiruIndigo = Color(0xFF00236F)           // Stitch primary
+    val BiruContainer = Color(0xFF1E3A8A)        // Stitch primary-container
+    val BiruIndigoContainer = Color(0xFF1E3A8A)  // Stitch primary-container alias
+    val LangitFrontier = Color(0xFF2563EB)       // Cloud fallback accent
+    val LangitSoft = Color(0xFFDCE1FF)           // Stitch primary-fixed
+
+    val ZamrudNano = Color(0xFF004A32)           // Stitch tertiary-container
+    val ZamrudFixedDim = Color(0xFF68DBA9)       // Stitch tertiary-fixed-dim (Nano pulse dot)
+    val ZamrudSoft = Color(0xFF85F8C4)           // Stitch tertiary-fixed
+    val OnTertiaryFixed = Color(0xFF002114)      // Stitch on-tertiary-fixed
+    val ZamrudOnContainer = Color(0xFF4AC08F)
+
+    val KunyitNusantara = Color(0xFF904D00)      // Stitch secondary
+    val KunyitSoft = Color(0xFFFFDCC3)           // Stitch secondary-fixed
+    val OnSecondaryFixed = Color(0xFF2F1500)     // Stitch on-secondary-fixed
+    val KunyitBadge = Color(0xFFFE932C)          // Stitch secondary-container
+
+    val MerahIntervensi = Color(0xFFBA1A1A)      // Stitch error
+    val MerahSoft = Color(0xFFFFDAD6)            // Stitch error-container
 }
 
 private val LightPalette = lightColorScheme(
     primary = GuruSobatColors.BiruIndigo,
     onPrimary = Color.White,
-    primaryContainer = GuruSobatColors.LangitSoft,
-    onPrimaryContainer = GuruSobatColors.BiruIndigo,
-    secondary = GuruSobatColors.ZamrudNano,
+    primaryContainer = GuruSobatColors.BiruContainer,
+    onPrimaryContainer = Color.White,
+    secondary = GuruSobatColors.KunyitNusantara,
     onSecondary = Color.White,
-    secondaryContainer = GuruSobatColors.ZamrudSoft,
-    onSecondaryContainer = Color(0xFF064E3B),
-    tertiary = GuruSobatColors.KunyitNusantara,
-    tertiaryContainer = GuruSobatColors.KunyitSoft,
+    secondaryContainer = GuruSobatColors.KunyitSoft,
+    onSecondaryContainer = GuruSobatColors.OnSecondaryFixed,
+    tertiary = GuruSobatColors.ZamrudNano,
+    tertiaryContainer = GuruSobatColors.ZamrudSoft,
     background = GuruSobatColors.KertasBuku,
     onBackground = GuruSobatColors.TintaSamudra,
-    surface = Color.White,
+    surface = GuruSobatColors.SurfaceCard,
     onSurface = GuruSobatColors.TintaSamudra,
-    surfaceVariant = Color(0xFFF1F5F9),
-    onSurfaceVariant = Color(0xFF334155),
-    outline = Color(0xFFCBD5E1)
+    surfaceVariant = GuruSobatColors.SurfaceLow,
+    onSurfaceVariant = GuruSobatColors.SlateMuted,
+    outline = GuruSobatColors.OutlineVariant
 )
 
 private val GuruSobatTypography = Typography(
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.ExtraBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.3).sp
+        lineHeight = 28.sp,
+        letterSpacing = (-0.2).sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
-        lineHeight = 21.sp
+        lineHeight = 22.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
-        lineHeight = 21.sp
+        lineHeight = 22.sp
     ),
     labelMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
+        fontSize = 11.sp,
+        lineHeight = 14.sp
     )
 )
 

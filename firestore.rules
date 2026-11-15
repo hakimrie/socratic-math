@@ -1,0 +1,334 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {uid} (must match Firebase Auth UID)
+    // Fields:
+    //   - uid: string (required, immutable, must equal {uid})
+    //   - displayName: string (required, 1..100 chars)
+    //   - email: string (required, valid email, <= 254 chars)
+    //   - role: string (required, immutable, 'student' | 'teacher')
+    //   - classId: string (optional, 0..64 chars)
+    //   - faseCode: string (optional, 0..20 chars)
+    //   - schoolName: string (optional, 0..150 chars)
+    //   - createdAt: number | timestamp (required, immutable)
+    //
+    // Subcollection: users/{uid}/sessions
+    // Document ID: {sessionId}
+    // Fields (owner-private Socratic learning sessions):
+    //   - sessionId: string (optional, 1..128 chars)
+    //   - uid: string (optional, immutable if present, must equal {uid})
+    //   - topicName: string (optional, 0..200 chars)
+    //   - faseCode: string (optional, 0..20 chars)
+    //   - problemText: string (optional, 0..5000 chars)
+    //   - summary: string (optional, 0..5000 chars)
+    //   - status: string (optional, 1..32 chars)
+    //   - messages: list (optional, <= 200 items)
+    //   - createdAt: number | timestamp (optional, immutable if present)
+    //   - updatedAt: number | timestamp (optional)
+    //
+    // Collection: classrooms
+    // Document ID: {classId}
+    // Fields:
+    //   - classId: string (required, immutable, 1..64 chars, equals {classId})
+    //   - name: string (required, 1..120 chars)
+    //   - schoolName: string (optional, 0..150 chars)
+    //   - faseCode: string (required, 1..20 chars)
+    //   - teacherId: string (required, immutable, must equal creator's uid)
+    //   - createdAt: number | timestamp (required, immutable)
+    //
+    // Subcollection: classrooms/{classId}/alerts
+    // Document ID: {alertId}
+    // Fields:
+    //   - studentId: string (required, immutable, must equal student's uid)
+    //   - studentName: string (required, 1..100 chars)
+    //   - faseCode: string (required, 1..20 chars)
+    //   - topicName: string (required, 1..150 chars)
+    //   - alertType: string (required, 'cognitive_loop' | 'answer_extraction')
+    //   - description: string (required, 1..2000 chars)
+    //   - resolved: bool (required, false on create)
+    //   - createdAt: number | timestamp (required, immutable)
+    //
+    // Subcollection: classrooms/{classId}/lessonPlans
+    // Document ID: {planId}
+    // Fields (strictly teacher-only differentiated Kurikulum Merdeka plans):
+    //   - planId: string (optional, 1..128 chars)
+    //   - classId: string (optional, immutable if present, equals {classId})
+    //   - teacherId: string (optional, immutable if present, equals auth.uid)
+    //   - faseCode: string (optional, 0..20 chars)
+    //   - topicName: string (optional, 0..200 chars)
+    //   - title: string (optional, 1..200 chars)
+    //   - content: string (optional, 0..20000 chars)
+    //   - summary: string (optional, 0..5000 chars)
+    //   - status: string (optional, 1..32 chars)
+    //   - objectives: list (optional, <= 50 items)
+    //   - activities: list (optional, <= 50 items)
+    //   - createdAt: number | timestamp (optional, immutable if present)
+    //   - updatedAt: number | timestamp (optional)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidTimestampOrNumber(val) {
+      return val is timestamp || val is number;
+    }
+
+    function isTeacherUser() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher';
+    }
+
+    function isClassroomTeacher(classId) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/classrooms/$(classId)) &&
+        get(/databases/$(database)/documents/classrooms/$(classId)).data.teacherId == request.auth.uid;
+    }
+
+    function isStudentInClassroom(classId) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'student' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.classId == classId;
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data, uid) {
+      return hasRequiredFields(['uid', 'displayName', 'email', 'role', 'createdAt']) &&
+        hasOnlyAllowedFields([
+          'uid', 'displayName', 'email', 'role',
+          'classId', 'faseCode', 'schoolName', 'createdAt'
+        ]) &&
+        data.uid == uid &&
+        isValidString(data.displayName, 1, 100) &&
+        isValidEmail(data.email) &&
+        data.role in ['student', 'teacher'] &&
+        isValidOptionalString(data, 'classId', 0, 64) &&
+        isValidOptionalString(data, 'faseCode', 0, 20) &&
+        isValidOptionalString(data, 'schoolName', 0, 150) &&
+        isValidTimestampOrNumber(data.createdAt);
+    }
+
+    function isValidSession(data, uid) {
+      return data.keys().size() <= 20 &&
+        (!('uid' in data) || data.uid == uid) &&
+        isValidOptionalString(data, 'sessionId', 1, 128) &&
+        isValidOptionalString(data, 'topicName', 0, 200) &&
+        isValidOptionalString(data, 'faseCode', 0, 20) &&
+        isValidOptionalString(data, 'problemText', 0, 5000) &&
+        isValidOptionalString(data, 'summary', 0, 5000) &&
+        isValidOptionalString(data, 'status', 1, 32) &&
+        (!('messages' in data) || (data.messages is list && data.messages.size() <= 200)) &&
+        (!('createdAt' in data) || isValidTimestampOrNumber(data.createdAt)) &&
+        (!('updatedAt' in data) || isValidTimestampOrNumber(data.updatedAt));
+    }
+
+    function isValidClassroom(data, classId) {
+      return hasRequiredFields(['classId', 'name', 'faseCode', 'teacherId', 'createdAt']) &&
+        hasOnlyAllowedFields([
+          'classId', 'name', 'schoolName', 'faseCode', 'teacherId', 'createdAt'
+        ]) &&
+        isValidString(data.classId, 1, 64) &&
+        data.classId == classId &&
+        isValidString(data.name, 1, 120) &&
+        isValidOptionalString(data, 'schoolName', 0, 150) &&
+        isValidString(data.faseCode, 1, 20) &&
+        isValidString(data.teacherId, 1, 128) &&
+        isValidTimestampOrNumber(data.createdAt);
+    }
+
+    function isValidAlert(data) {
+      return hasRequiredFields([
+          'studentId', 'studentName', 'faseCode', 'topicName',
+          'alertType', 'description', 'resolved', 'createdAt'
+        ]) &&
+        hasOnlyAllowedFields([
+          'studentId', 'studentName', 'faseCode', 'topicName',
+          'alertType', 'description', 'resolved', 'createdAt'
+        ]) &&
+        isValidString(data.studentId, 1, 128) &&
+        isValidString(data.studentName, 1, 100) &&
+        isValidString(data.faseCode, 1, 20) &&
+        isValidString(data.topicName, 1, 150) &&
+        data.alertType in ['cognitive_loop', 'answer_extraction'] &&
+        isValidString(data.description, 1, 2000) &&
+        data.resolved is bool &&
+        isValidTimestampOrNumber(data.createdAt);
+    }
+
+    function isValidLessonPlan(data, classId) {
+      return data.keys().size() <= 25 &&
+        (!('classId' in data) || data.classId == classId) &&
+        (!('teacherId' in data) || data.teacherId == request.auth.uid) &&
+        isValidOptionalString(data, 'planId', 1, 128) &&
+        isValidOptionalString(data, 'faseCode', 0, 20) &&
+        isValidOptionalString(data, 'topicName', 0, 200) &&
+        isValidOptionalString(data, 'title', 1, 200) &&
+        isValidOptionalString(data, 'content', 0, 20000) &&
+        isValidOptionalString(data, 'summary', 0, 5000) &&
+        isValidOptionalString(data, 'status', 1, 32) &&
+        (!('objectives' in data) || (data.objectives is list && data.objectives.size() <= 50)) &&
+        (!('activities' in data) || (data.activities is list && data.activities.size() <= 50)) &&
+        (!('createdAt' in data) || isValidTimestampOrNumber(data.createdAt)) &&
+        (!('updatedAt' in data) || isValidTimestampOrNumber(data.updatedAt));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. User Profiles (UU PDP PII-protected)
+    match /users/{uid} {
+      // Users can read their own profile.
+      // Owning teachers can read student profiles belonging to their classroom.
+      allow read: if isOwner(uid) || (
+        isAuthenticated() &&
+        resource.data.role == 'student' &&
+        resource.data.classId is string &&
+        resource.data.classId.size() > 0 &&
+        isClassroomTeacher(resource.data.classId)
+      );
+
+      // Users can create their own profile with valid schema and role ('student' or 'teacher').
+      allow create: if isOwner(uid) &&
+        isValidUser(request.resource.data, uid);
+
+      // Users can update their own profile, but 'uid', 'role', and 'createdAt' are strictly immutable
+      // to prevent privilege escalation from 'student' to 'teacher'.
+      allow update: if isOwner(uid) &&
+        isValidUser(request.resource.data, uid) &&
+        areImmutableFieldsUnchanged(['uid', 'role', 'createdAt']);
+
+      // Profile deletion is denied to preserve audit integrity.
+      allow delete: if false;
+
+      // 2. Private Socratic Learning Sessions
+      match /sessions/{sessionId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+          isValidSession(request.resource.data, uid);
+        allow update: if isOwner(uid) &&
+          isValidSession(request.resource.data, uid) &&
+          (!('uid' in resource.data) || request.resource.data.uid == resource.data.uid) &&
+          (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // 3. Classrooms
+    match /classrooms/{classId} {
+      // Any authenticated user can get a classroom by ID (e.g., student validating a class code).
+      allow get: if isAuthenticated();
+
+      // Teachers can list only classrooms they own.
+      allow list: if isAuthenticated() &&
+        resource.data.teacherId == request.auth.uid;
+
+      // Only verified teachers can create classrooms with themselves as teacherId.
+      allow create: if isTeacherUser() &&
+        request.resource.data.teacherId == request.auth.uid &&
+        isValidClassroom(request.resource.data, classId);
+
+      // Only the owning teacher can update, keeping classId, teacherId, and createdAt immutable.
+      allow update: if isAuthenticated() &&
+        resource.data.teacherId == request.auth.uid &&
+        isValidClassroom(request.resource.data, classId) &&
+        areImmutableFieldsUnchanged(['classId', 'teacherId', 'createdAt']);
+
+      // Only the owning teacher can delete their classroom.
+      allow delete: if isAuthenticated() &&
+        resource.data.teacherId == request.auth.uid;
+
+      // 4. Classroom Alerts (Cognitive Loop / Answer Extraction)
+      match /alerts/{alertId} {
+        // Owning teacher can read all alerts in their classroom;
+        // students can only read their own alerts.
+        allow read: if isAuthenticated() && (
+          resource.data.studentId == request.auth.uid ||
+          isClassroomTeacher(classId)
+        );
+
+        // Authenticated student can create an unresolved alert for themselves
+        // in their assigned classroom or the 'demo-7b' classroom.
+        allow create: if isAuthenticated() &&
+          request.resource.data.studentId == request.auth.uid &&
+          request.resource.data.resolved == false &&
+          (classId == 'demo-7b' || isStudentInClassroom(classId)) &&
+          isValidAlert(request.resource.data);
+
+        // Only the owning teacher can update alerts (e.g., resolving them),
+        // keeping studentId and createdAt immutable.
+        allow update: if isClassroomTeacher(classId) &&
+          isValidAlert(request.resource.data) &&
+          areImmutableFieldsUnchanged(['studentId', 'createdAt']);
+
+        // Only the owning teacher can delete alerts.
+        allow delete: if isClassroomTeacher(classId);
+      }
+
+      // 5. Teacher-Only Differentiated Kurikulum Merdeka Lesson Plans
+      match /lessonPlans/{planId} {
+        allow read: if isClassroomTeacher(classId);
+        allow create: if isClassroomTeacher(classId) &&
+          isValidLessonPlan(request.resource.data, classId);
+        allow update: if isClassroomTeacher(classId) &&
+          isValidLessonPlan(request.resource.data, classId) &&
+          (!('classId' in resource.data) || request.resource.data.classId == resource.data.classId) &&
+          (!('teacherId' in resource.data) || request.resource.data.teacherId == resource.data.teacherId) &&
+          (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
+        allow delete: if isClassroomTeacher(classId);
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

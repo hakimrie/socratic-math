@@ -38,63 +38,63 @@
   --font-mono: 'JetBrains Mono', monospace;
 
   /* Palette: Mathematical Ink & Slate */
-  --ink-950: #090d16;
-  --ink-900: #0f172a;
+  --ink-950: #00164e;
+  --ink-900: #131b2e;
   --ink-800: #1e293b;
   --ink-700: #334155;
-  --ink-600: #475569;
-  --ink-500: #64748b;
+  --ink-600: #444651;
+  --ink-500: #757682;
   --ink-400: #94a3b8;
-  --ink-300: #cbd5e1;
-  --ink-200: #e2e8f0;
-  --ink-100: #f1f5f9;
-  --ink-50:  #f8fafc;
+  --ink-300: #c5c5d3;
+  --ink-200: #dae2fd;
+  --ink-100: #eaedff;
+  --ink-50:  #faf8ff;
 
-  /* Math Cobalt / Royal Blueprint */
-  --cobalt-900: #1e3a8a;
-  --cobalt-800: #1e40af;
-  --cobalt-700: #1d4ed8;
+  /* Math Cobalt / Royal Blueprint (Stitch theme tokens) */
+  --cobalt-900: #00164e;
+  --cobalt-800: #00236f;
+  --cobalt-700: #1e3a8a;
   --cobalt-600: #2563eb;
-  --cobalt-500: #3b82f6;
-  --cobalt-100: #dbeafe;
-  --cobalt-50:  #eff6ff;
+  --cobalt-500: #4059aa;
+  --cobalt-100: #dce1ff;
+  --cobalt-50:  #f2f3ff;
 
   /* Compass Teal / Geometric Accent */
-  --teal-800: #115e59;
-  --teal-700: #0f766e;
-  --teal-600: #0d9488;
-  --teal-500: #14b8a6;
-  --teal-100: #ccfbf1;
-  --teal-50:  #f0fdfa;
+  --teal-800: #003120;
+  --teal-700: #004a32;
+  --teal-600: #059669;
+  --teal-500: #10b981;
+  --teal-100: #85f8c4;
+  --teal-50:  #e6fcf1;
 
-  /* Pedagogical Sage (Positive scaffolding) */
-  --sage-800: #166534;
-  --sage-700: #15803d;
-  --sage-600: #16a34a;
-  --sage-50:  #f0fdf4;
+  /* Pedagogical Sage (Positive scaffolding & on-device pill) */
+  --sage-800: #003120;
+  --sage-700: #004a32;
+  --sage-600: #059669;
+  --sage-50:  #eefcf5;
 
-  /* Socratic Friction & Cognitive Dissonance (Amber Warning) */
-  --amber-900: #78350f;
-  --amber-700: #b45309;
-  --amber-500: #f59e0b;
-  --amber-100: #fef3c7;
-  --amber-50:  #fffbeb;
+  /* Socratic Friction & Cognitive Dissonance (Amber Warning / Nusantara Accent) */
+  --amber-900: #663500;
+  --amber-700: #904d00;
+  --amber-500: #d97706;
+  --amber-100: #fe932c;
+  --amber-50:  #fff7ed;
 
   /* Critical Intervention / Alert (Vermilion) */
-  --vermilion-700: #b91c1c;
-  --vermilion-600: #dc2626;
-  --vermilion-100: #fee2e2;
-  --vermilion-50:  #fef2f2;
+  --vermilion-700: #93000a;
+  --vermilion-600: #ba1a1a;
+  --vermilion-100: #ffdad6;
+  --vermilion-50:  #fff8f7;
 
-  /* Canvas and Drafting Paper */
-  --canvas-bg: #f5f7fb;
+  /* Canvas and Drafting Paper (Stitch Atelier background) */
+  --canvas-bg: #faf8ff;
   --paper-white: #ffffff;
-  --ruler-border: rgba(203, 213, 225, 0.85);
+  --ruler-border: rgba(197, 197, 211, 0.4);
 
   /* Shadows */
-  --shadow-subtle: 0 1px 3px 0 rgba(15, 23, 42, 0.05), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
-  --shadow-card: 0 4px 6px -1px rgba(15, 23, 42, 0.06), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
-  --shadow-floating: 0 10px 25px -3px rgba(15, 23, 42, 0.08), 0 4px 6px -4px rgba(15, 23, 42, 0.04);
+  --shadow-subtle: 0 1px 3px 0 rgba(19, 27, 46, 0.05), 0 1px 2px -1px rgba(19, 27, 46, 0.03);
+  --shadow-card: 0 4px 12px -2px rgba(0, 35, 111, 0.06), 0 2px 6px -1px rgba(19, 27, 46, 0.04);
+  --shadow-floating: 0 12px 32px -4px rgba(0, 35, 111, 0.12), 0 4px 12px -2px rgba(19, 27, 46, 0.05);
 }
 
 /* Base setup */
@@ -238,13 +238,53 @@ h1, h2, h3, h4, h5, h6, .font-display {
 }
 
 /* ========================================================
-   STUDENT CHAT & LEARNING BUBBLES
+   STUDENT CHAT & LEARNING BUBBLES (STITCH DESIGN TOKENS)
    ======================================================== */
+
+.stitch-problem-card {
+  background: #ffffff;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+  border: 1px solid rgba(197, 197, 211, 0.35);
+}
+
+.stitch-amber-ribbon {
+  height: 6px;
+  width: 100%;
+  background: #904d00;
+}
+
+.stitch-pill-amber {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #ffdcc3;
+  color: #2f1500;
+}
+
+.stitch-pill-indigo {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #e2e7ff;
+  color: #00236f;
+}
+
+.stitch-problem-inner {
+  background: #f2f3ff;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
 
 .chat-bubble-assistant {
   background: #ffffff;
-  border: 1px solid rgba(203, 213, 225, 0.7);
-  border-radius: 18px 18px 18px 4px;
+  border: 1px solid rgba(197, 197, 211, 0.45);
+  border-radius: 4px 18px 18px 18px;
   box-shadow: var(--shadow-subtle);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
@@ -255,10 +295,10 @@ h1, h2, h3, h4, h5, h6, .font-display {
 }
 
 .chat-bubble-user {
-  background: linear-gradient(145deg, #1e3a8a 0%, #1e40af 100%);
+  background: linear-gradient(145deg, #00236f 0%, #1e3a8a 100%);
   color: #ffffff;
-  border-radius: 18px 18px 4px 18px;
-  box-shadow: 0 4px 14px -3px rgba(30, 58, 138, 0.28);
+  border-radius: 18px 4px 18px 18px;
+  box-shadow: 0 4px 14px -3px rgba(0, 35, 111, 0.28);
 }
 
 .chat-bubble-user p + p,

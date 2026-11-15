@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import id.gurusobat.socraticmath.data.AppLanguage
+import id.gurusobat.socraticmath.data.AuthRepository
 import id.gurusobat.socraticmath.data.ChatMessage
 import id.gurusobat.socraticmath.data.FirebaseHybridRepository
 import id.gurusobat.socraticmath.data.HybridConnectionTestResult
@@ -30,20 +31,45 @@ import id.gurusobat.socraticmath.data.ScaffoldingLevel
 import id.gurusobat.socraticmath.data.SocraticGuardrailEngine
 import id.gurusobat.socraticmath.data.TeacherAlert
 import id.gurusobat.socraticmath.data.TopicMisconceptionStat
+import id.gurusobat.socraticmath.data.UserProfile
+import id.gurusobat.socraticmath.data.UserRole
 import id.gurusobat.socraticmath.data.WhiteboardStroke
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
+data class SavedSession(
+    val id: String,
+    val title: String,
+    val faseCode: String,
+    val topicName: String,
+    val timestampLabel: String,
+    val messages: List<ChatMessage>,
+    val socraticStage: Int
+)
+
 enum class WorkspaceTab(val title: String) {
-    STUDENT("Ruang Siswa"),
-    TEACHER("Diagnostik Guru"),
-    SETTINGS("Arsitektur AI")
+    STUDENT("Belajar"),
+    SCRATCHPAD("Coretan"),
+    TEACHER("Guru"),
+    SETTINGS("Hybrid AI")
 }
 
 class GuruSobatViewModel(application: Application) : AndroidViewModel(application) {
 
     val hybridRepo = FirebaseHybridRepository(application.applicationContext)
+    val authRepo = AuthRepository(application.applicationContext, hybridRepo)
+
+    var currentUserProfile by mutableStateOf<UserProfile?>(null)
+        private set
+    var isRestoringSession by mutableStateOf(true)
+        private set
+    var isAuthLoading by mutableStateOf(false)
+        private set
+    var authErrorMessage by mutableStateOf<String?>(null)
+        private set
 
     var activeTab by mutableStateOf(WorkspaceTab.STUDENT)
     var appLanguage by mutableStateOf(hybridRepo.appLanguage)
@@ -60,13 +86,40 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         private set
 
     val messages = mutableStateListOf<ChatMessage>()
+    val sessionHistory = mutableStateListOf<SavedSession>()
     var isStreaming by mutableStateOf(false)
         private set
 
     // Whiteboard Scratchpad state
     val whiteboardStrokes = mutableStateListOf<WhiteboardStroke>()
-    var penColor by mutableStateOf(Color(0xFF1E3A8A))
+    val redoStrokes = mutableStateListOf<WhiteboardStroke>()
+    var penColor by mutableStateOf(Color(0xFF131B2E))
     var penStrokeWidth by mutableStateOf(8f)
+    var showMillimeterGrid by mutableStateOf(true)
+
+    fun addWhiteboardStroke(stroke: WhiteboardStroke) {
+        whiteboardStrokes.add(stroke)
+        redoStrokes.clear()
+    }
+
+    fun undoWhiteboardStroke() {
+        if (whiteboardStrokes.isNotEmpty()) {
+            val removed = whiteboardStrokes.removeAt(whiteboardStrokes.lastIndex)
+            redoStrokes.add(removed)
+        }
+    }
+
+    fun redoWhiteboardStroke() {
+        if (redoStrokes.isNotEmpty()) {
+            val restored = redoStrokes.removeAt(redoStrokes.lastIndex)
+            whiteboardStrokes.add(restored)
+        }
+    }
+
+    fun clearWhiteboard() {
+        whiteboardStrokes.clear()
+        redoStrokes.clear()
+    }
 
     // Teacher Diagnostic & Co-Pilot state
     var totalSessions by mutableIntStateOf(3)
@@ -125,6 +178,119 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
     init {
         resetWithWelcomeMessage()
         initTextToSpeech(application)
+        viewModelScope.launch {
+            val restored = authRepo.restoreSession()
+            if (restored != null) {
+                applyAuthenticatedProfile(restored)
+            }
+            isRestoringSession = false
+        }
+    }
+
+    fun clearAuthError() {
+        authErrorMessage = null
+    }
+
+    fun canAccessTab(tab: WorkspaceTab): Boolean {
+        val role = currentUserProfile?.role ?: return false
+        return when (role) {
+            UserRole.STUDENT -> tab == WorkspaceTab.STUDENT || tab == WorkspaceTab.SCRATCHPAD
+            UserRole.TEACHER -> true
+        }
+    }
+
+    fun signInWithEmail(email: String, password: String) {
+        if (isAuthLoading) return
+        isAuthLoading = true
+        authErrorMessage = null
+        viewModelScope.launch {
+            val res = authRepo.signInWithEmail(email, password)
+            res.onSuccess { profile ->
+                applyAuthenticatedProfile(profile)
+            }.onFailure { err ->
+                authErrorMessage = err.localizedMessage ?: "Gagal masuk. Periksa email & kata sandi."
+            }
+            isAuthLoading = false
+        }
+    }
+
+    fun registerWithEmail(
+        displayName: String,
+        email: String,
+        password: String,
+        role: UserRole,
+        classId: String,
+        schoolName: String
+    ) {
+        if (isAuthLoading) return
+        isAuthLoading = true
+        authErrorMessage = null
+        viewModelScope.launch {
+            val res = authRepo.registerWithEmail(
+                displayName = displayName,
+                email = email,
+                password = password,
+                role = role,
+                classId = classId,
+                schoolName = schoolName,
+                faseCode = currentFase.code
+            )
+            res.onSuccess { profile ->
+                applyAuthenticatedProfile(profile)
+            }.onFailure { err ->
+                authErrorMessage = err.localizedMessage ?: "Pendaftaran gagal."
+            }
+            isAuthLoading = false
+        }
+    }
+
+    fun continueOffline3T(studentName: String, classId: String) {
+        if (isAuthLoading) return
+        isAuthLoading = true
+        authErrorMessage = null
+        viewModelScope.launch {
+            val profile = authRepo.continueOfflineStudent3T(
+                studentName = studentName,
+                faseCode = currentFase.code,
+                classId = classId
+            )
+            applyAuthenticatedProfile(profile)
+            isAuthLoading = false
+        }
+    }
+
+    fun signOut() {
+        authRepo.signOut()
+        currentUserProfile = null
+        authErrorMessage = null
+        activeTab = WorkspaceTab.STUDENT
+        clearWhiteboard()
+        resetWithWelcomeMessage()
+    }
+
+    private fun applyAuthenticatedProfile(profile: UserProfile) {
+        currentUserProfile = profile
+        val matchedFase = KurikulumRepository.fases.firstOrNull {
+            it.code.equals(profile.faseCode, ignoreCase = true)
+        }
+        if (matchedFase != null && matchedFase != currentFase) {
+            currentFase = matchedFase
+            currentTopic = matchedFase.topics.first()
+        }
+        activeTab = when (profile.role) {
+            UserRole.STUDENT -> WorkspaceTab.STUDENT
+            UserRole.TEACHER -> WorkspaceTab.TEACHER
+        }
+        resetWithWelcomeMessage()
+        if (profile.role == UserRole.TEACHER) {
+            viewModelScope.launch {
+                val remoteAlerts = authRepo.fetchClassroomAlerts(profile.classId)
+                if (!remoteAlerts.isNullOrEmpty()) {
+                    teacherAlerts.clear()
+                    teacherAlerts.addAll(remoteAlerts)
+                }
+            }
+        }
     }
 
     private fun initTextToSpeech(app: Application) {
@@ -173,18 +339,61 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         super.onCleared()
     }
 
+    private fun archiveCurrentSessionIfNeeded() {
+        val firstUserMsg = messages.firstOrNull { it.isUser } ?: return
+        val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val rawTitle = firstUserMsg.text.lines().firstOrNull { it.isNotBlank() } ?: currentTopic.name
+        val cleanTitle = if (rawTitle.length > 52) rawTitle.take(52) + "…" else rawTitle
+        sessionHistory.add(
+            0,
+            SavedSession(
+                id = UUID.randomUUID().toString(),
+                title = cleanTitle,
+                faseCode = currentFase.code,
+                topicName = currentTopic.name,
+                timestampLabel = timeFmt.format(Date()),
+                messages = messages.toList(),
+                socraticStage = socraticStage
+            )
+        )
+    }
+
+    fun startNewSession() {
+        if (isStreaming) return
+        archiveCurrentSessionIfNeeded()
+        totalSessions++
+        clearWhiteboard()
+        resetWithWelcomeMessage()
+        activeTab = WorkspaceTab.STUDENT
+    }
+
+    fun loadSavedSession(session: SavedSession) {
+        if (isStreaming) return
+        archiveCurrentSessionIfNeeded()
+        sessionHistory.removeAll { it.id == session.id }
+        messages.clear()
+        messages.addAll(session.messages)
+        socraticStage = session.socraticStage
+        activeTab = WorkspaceTab.STUDENT
+    }
+
     fun selectFase(fase: KurikulumFase) {
+        archiveCurrentSessionIfNeeded()
         currentFase = fase
         currentTopic = fase.topics.first()
         resetWithWelcomeMessage()
     }
 
     fun selectTopic(topic: MathTopic) {
+        archiveCurrentSessionIfNeeded()
         currentTopic = topic
         resetWithWelcomeMessage()
     }
 
     fun startNewSessionWithProblem(problem: MathProblem) {
+        archiveCurrentSessionIfNeeded()
+        totalSessions++
+        clearWhiteboard()
         resetWithWelcomeMessage()
         val fullPrompt = buildString {
             if (!problem.culturalContext.isNullOrBlank()) {
@@ -291,17 +500,20 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                 }
 
                 if (finalSource == InferenceSourceType.GUARDRAIL) {
-                    teacherAlerts.add(
-                        0,
-                        TeacherAlert(
-                            id = UUID.randomUUID().toString(),
-                            studentName = "Siswa Merdeka (Android)",
-                            faseCode = currentFase.code,
-                            topicName = currentTopic.name,
-                            alertType = "answer_extraction",
-                            description = "Mencoba meminta jawaban instan pada pesan: \"$text\""
-                        )
+                    val newAlert = TeacherAlert(
+                        id = UUID.randomUUID().toString(),
+                        studentName = currentUserProfile?.displayName ?: "Siswa Merdeka (Android)",
+                        faseCode = currentFase.code,
+                        topicName = currentTopic.name,
+                        alertType = "answer_extraction",
+                        description = "Mencoba meminta jawaban instan pada pesan: \"$text\""
                     )
+                    teacherAlerts.add(0, newAlert)
+                    currentUserProfile?.let { profile ->
+                        viewModelScope.launch {
+                            authRepo.pushAlertToFirestore(profile, newAlert)
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 val idx = messages.indexOfFirst { it.id == assistantId }
@@ -374,22 +586,41 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         val canvas = Canvas(bitmap)
         canvas.drawColor(android.graphics.Color.WHITE)
 
-        // Subtle grid lines
-        val gridPaint = Paint().apply {
-            color = android.graphics.Color.rgb(226, 232, 240)
-            strokeWidth = 1.5f
-            style = Paint.Style.STROKE
-        }
-        val step = 45f
-        var x = 0f
-        while (x <= widthPx) {
-            canvas.drawLine(x, 0f, x, heightPx.toFloat(), gridPaint)
-            x += step
-        }
-        var y = 0f
-        while (y <= heightPx) {
-            canvas.drawLine(0f, y, widthPx.toFloat(), y, gridPaint)
-            y += step
+        // Subtle millimeter grid lines
+        if (showMillimeterGrid) {
+            val subGridPaint = Paint().apply {
+                color = android.graphics.Color.rgb(226, 231, 255)
+                strokeWidth = 1f
+                style = Paint.Style.STROKE
+            }
+            val subStep = 18f
+            var sx = 0f
+            while (sx <= widthPx) {
+                canvas.drawLine(sx, 0f, sx, heightPx.toFloat(), subGridPaint)
+                sx += subStep
+            }
+            var sy = 0f
+            while (sy <= heightPx) {
+                canvas.drawLine(0f, sy, widthPx.toFloat(), sy, subGridPaint)
+                sy += subStep
+            }
+
+            val gridPaint = Paint().apply {
+                color = android.graphics.Color.rgb(218, 226, 253)
+                strokeWidth = 2f
+                style = Paint.Style.STROKE
+            }
+            val step = 90f
+            var x = 0f
+            while (x <= widthPx) {
+                canvas.drawLine(x, 0f, x, heightPx.toFloat(), gridPaint)
+                x += step
+            }
+            var y = 0f
+            while (y <= heightPx) {
+                canvas.drawLine(0f, y, widthPx.toFloat(), y, gridPaint)
+                y += step
+            }
         }
 
         for (stroke in whiteboardStrokes) {
@@ -410,10 +641,15 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
             canvas.drawPath(path, paint)
         }
 
+        activeTab = WorkspaceTab.STUDENT
         sendBitmapToTutor(
             bitmap = bitmap,
-            label = "Coretan Papan Tulis Matematika",
-            prompt = "Ini adalah coretan langkah hitung saya di papan tulis untuk topik ${currentTopic.name}. Apakah langkah saya sudah tepat? Bimbing saya secara Sokratik."
+            label = if (appLanguage == AppLanguage.EN) "Attached Scratchpad" else "Coretan Terlampir",
+            prompt = if (appLanguage == AppLanguage.EN) {
+                "Here is my handwritten scratchpad work for ${currentTopic.name}. Are my steps on the right track? Guide me Socratically."
+            } else {
+                "Ini adalah coretan langkah hitung saya untuk topik ${currentTopic.name}. Apakah langkah saya sudah tepat? Bimbing saya secara Sokratik."
+            }
         )
     }
 
@@ -421,6 +657,11 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         val idx = teacherAlerts.indexOfFirst { it.id == alertId }
         if (idx >= 0) {
             teacherAlerts[idx] = teacherAlerts[idx].copy(resolved = true)
+            currentUserProfile?.let { profile ->
+                viewModelScope.launch {
+                    authRepo.resolveAlertInFirestore(profile.classId, alertId)
+                }
+            }
         }
     }
 
