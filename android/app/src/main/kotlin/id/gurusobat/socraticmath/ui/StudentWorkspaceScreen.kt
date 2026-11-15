@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Redo
@@ -205,10 +206,10 @@ fun StudentWorkspaceScreen(
             }
         }
 
-        // 3. Stitch Sticky Bottom Composer Sheet
+        // 3. Stitch Sticky Bottom Composer Sheet (seamless surface, no bottom shadow)
         Surface(
-            color = GuruSobatColors.Surface.copy(alpha = 0.96f),
-            shadowElevation = 10.dp,
+            color = GuruSobatColors.Surface,
+            shadowElevation = 0.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -313,8 +314,10 @@ fun StudentWorkspaceScreen(
 
                 // Row 3: Stitch Rounded-2xl Multimodal & Text Input Bar
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = GuruSobatColors.SurfaceContainerLow,
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, GuruSobatColors.OutlineVariant.copy(alpha = 0.45f)),
+                    shadowElevation = 2.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -923,6 +926,22 @@ fun InteractiveScratchpadScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = GuruSobatColors.SurfaceContainerHigh,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clickable { viewModel.activeTab = WorkspaceTab.STUDENT }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = strings.tabStudent,
+                            tint = GuruSobatColors.BiruIndigo,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier

@@ -2,6 +2,7 @@ package id.gurusobat.socraticmath
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
@@ -119,6 +120,9 @@ fun GuruSobatRootApp(
                 AuthScreen(viewModel = vm)
             }
             else -> {
+                BackHandler(enabled = vm.activeTab != WorkspaceTab.STUDENT) {
+                    vm.activeTab = WorkspaceTab.STUDENT
+                }
                 Scaffold(
                     topBar = {
                         GuruSobatTopHeader(
@@ -141,13 +145,15 @@ fun GuruSobatRootApp(
                         )
                     },
                     bottomBar = {
-                        GuruSobatBottomBar(
-                            activeTab = vm.activeTab,
-                            canAccessTeacher = vm.canAccessTab(WorkspaceTab.TEACHER),
-                            canAccessSettings = vm.canAccessTab(WorkspaceTab.SETTINGS),
-                            unresolvedAlerts = unresolvedAlerts,
-                            onSelectTab = { vm.activeTab = it }
-                        )
+                        if (vm.canAccessTab(WorkspaceTab.TEACHER)) {
+                            GuruSobatBottomBar(
+                                activeTab = vm.activeTab,
+                                canAccessTeacher = true,
+                                canAccessSettings = vm.canAccessTab(WorkspaceTab.SETTINGS),
+                                unresolvedAlerts = unresolvedAlerts,
+                                onSelectTab = { vm.activeTab = it }
+                            )
+                        }
                     },
                     modifier = Modifier.fillMaxSize()
                 ) { innerPadding ->
