@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -157,25 +159,29 @@ fun GuruSobatRootApp(
                     },
                     modifier = Modifier.fillMaxSize()
                 ) { innerPadding ->
+                    val contentModifier = Modifier
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
+                        .imePadding()
                     when (vm.activeTab) {
                         WorkspaceTab.STUDENT -> StudentWorkspaceScreen(
                             viewModel = vm,
-                            modifier = Modifier.padding(innerPadding)
+                            modifier = contentModifier
                         )
                         WorkspaceTab.SCRATCHPAD -> InteractiveScratchpadScreen(
                             viewModel = vm,
-                            modifier = Modifier.padding(innerPadding)
+                            modifier = contentModifier
                         )
                         WorkspaceTab.TEACHER -> {
                             if (vm.canAccessTab(WorkspaceTab.TEACHER)) {
                                 TeacherDashboardScreen(
                                     viewModel = vm,
-                                    modifier = Modifier.padding(innerPadding)
+                                    modifier = contentModifier
                                 )
                             } else {
                                 StudentWorkspaceScreen(
                                     viewModel = vm,
-                                    modifier = Modifier.padding(innerPadding)
+                                    modifier = contentModifier
                                 )
                             }
                         }
@@ -183,12 +189,12 @@ fun GuruSobatRootApp(
                             if (vm.canAccessTab(WorkspaceTab.SETTINGS)) {
                                 HybridAiSettingsScreen(
                                     viewModel = vm,
-                                    modifier = Modifier.padding(innerPadding)
+                                    modifier = contentModifier
                                 )
                             } else {
                                 StudentWorkspaceScreen(
                                     viewModel = vm,
-                                    modifier = Modifier.padding(innerPadding)
+                                    modifier = contentModifier
                                 )
                             }
                         }
