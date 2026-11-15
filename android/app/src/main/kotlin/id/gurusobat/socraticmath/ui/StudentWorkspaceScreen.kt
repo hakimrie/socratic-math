@@ -933,50 +933,6 @@ fun InteractiveScratchpadScreen(
             }
         }
 
-        // Active Problem Reference Bar (Dynamic from current topic)
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = GuruSobatColors.SurfaceContainerLow,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 7.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = GuruSobatColors.SurfaceContainerHighest
-                    ) {
-                        Text(
-                            text = viewModel.currentFase.code,
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = GuruSobatColors.BiruIndigo,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                    Text(
-                        text = viewModel.currentTopic.sampleProblem,
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
-                        color = GuruSobatColors.TintaSamudra,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
         // 2. Tool, Color, Undo/Redo & Clear Palette
         Surface(
             shape = RoundedCornerShape(12.dp),
@@ -1274,7 +1230,7 @@ fun InteractiveScratchpadScreen(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "ATELIER • ${viewModel.currentFase.code.uppercase()}",
+                    text = "ATELIER CORETAN",
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,

@@ -245,7 +245,7 @@ val StringsId = AppStrings(
     culturalCardTitle = "Penerapan Riil Budaya",
     culturalCardDesc = "Proporsi tatanan stupa teras Candi Borobudur",
     culturalExploreBtn = "Eksplorasi",
-    whiteboardSendBtn = "Kirim ke Guru-Sobat (Check My Steps)",
+    whiteboardSendBtn = "Kirim ke Guru-Sobat",
     whiteboardLoadSampleBtn = "Muat Contoh",
     whiteboardClearBtn = "Reset Kanvas",
 
@@ -416,7 +416,7 @@ val StringsEn = AppStrings(
     culturalCardTitle = "Real Cultural Application",
     culturalCardDesc = "Proportion of stupa terraces at Borobudur Temple",
     culturalExploreBtn = "Explore",
-    whiteboardSendBtn = "Send to Guru-Sobat (Check My Steps)",
+    whiteboardSendBtn = "Send to Guru-Sobat",
     whiteboardLoadSampleBtn = "Load Sample",
     whiteboardClearBtn = "Reset Canvas",
 
