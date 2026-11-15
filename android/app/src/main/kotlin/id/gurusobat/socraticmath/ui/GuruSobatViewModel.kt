@@ -72,6 +72,8 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         private set
 
     var activeTab by mutableStateOf(WorkspaceTab.STUDENT)
+    var showProblemBankSheet by mutableStateOf(false)
+    var showFullHistorySheet by mutableStateOf(false)
     var appLanguage by mutableStateOf(hybridRepo.appLanguage)
         private set
     var currentFase by mutableStateOf(KurikulumRepository.getFaseById("fase_d"))

@@ -24,13 +24,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Architecture
 import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.School
@@ -38,19 +45,29 @@ import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +81,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import id.gurusobat.socraticmath.data.AppLanguage
 import id.gurusobat.socraticmath.data.HybridModeOption
 import id.gurusobat.socraticmath.data.LocalAppStrings
+import id.gurusobat.socraticmath.data.UserProfile
 import id.gurusobat.socraticmath.data.UserRole
 import id.gurusobat.socraticmath.data.stringsFor
 import id.gurusobat.socraticmath.ui.AccountProfileSheetContent
@@ -122,30 +140,43 @@ fun GuruSobatRootApp(
                 AuthScreen(viewModel = vm)
             }
             else -> {
-                BackHandler(enabled = vm.activeTab != WorkspaceTab.STUDENT) {
-                    vm.activeTab = WorkspaceTab.STUDENT
+                val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+                val scope = rememberCoroutineScope()
+
+                BackHandler(enabled = drawerState.isOpen || vm.activeTab != WorkspaceTab.STUDENT) {
+                    if (drawerState.isOpen) {
+                        scope.launch { drawerState.close() }
+                    } else {
+                        vm.activeTab = WorkspaceTab.STUDENT
+                    }
                 }
-                Scaffold(
-                    topBar = {
-                        GuruSobatTopHeader(
-                            faseBadge = vm.currentFase.code.uppercase(),
-                            userRole = profile.role,
-                            screenSubtitle = subtitleForTab,
-                            selectedMode = vm.selectedHybridMode,
-                            appLanguage = vm.appLanguage,
-                            showNewSessionButton = vm.activeTab == WorkspaceTab.STUDENT || vm.activeTab == WorkspaceTab.SCRATCHPAD,
-                            onStartNewSession = { vm.startNewSession() },
-                            onToggleLanguage = { vm.toggleLanguage() },
-                            onOpenAccount = { showAccountSheet = true },
-                            onClickModelBadge = {
-                                if (vm.canAccessTab(WorkspaceTab.SETTINGS)) {
-                                    vm.activeTab = WorkspaceTab.SETTINGS
-                                } else {
+
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    drawerContent = {
+                        ModalDrawerSheet(
+                            drawerContainerColor = GuruSobatColors.Surface
+                        ) {
+                            GuruSobatDrawerContent(
+                                vm = vm,
+                                profile = profile,
+                                onCloseDrawer = { scope.launch { drawerState.close() } },
+                                onOpenAccount = {
+                                    scope.launch { drawerState.close() }
                                     showAccountSheet = true
                                 }
-                            }
-                        )
-                    },
+                            )
+                        }
+                    }
+                ) {
+                    Scaffold(
+                        topBar = {
+                            GuruSobatTopHeader(
+                                showNewSessionButton = vm.activeTab == WorkspaceTab.STUDENT || vm.activeTab == WorkspaceTab.SCRATCHPAD,
+                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onStartNewSession = { vm.startNewSession() }
+                            )
+                        },
                     bottomBar = {
                         if (vm.canAccessTab(WorkspaceTab.TEACHER)) {
                             GuruSobatBottomBar(
@@ -199,6 +230,7 @@ fun GuruSobatRootApp(
                             }
                         }
                     }
+                }
                 }
 
                 if (showAccountSheet) {
@@ -348,21 +380,13 @@ private fun CompactNavItem(
 
 @Composable
 private fun GuruSobatTopHeader(
-    faseBadge: String,
-    userRole: UserRole,
-    screenSubtitle: String,
-    selectedMode: HybridModeOption,
-    appLanguage: AppLanguage,
     showNewSessionButton: Boolean,
-    onStartNewSession: () -> Unit,
-    onToggleLanguage: () -> Unit,
-    onOpenAccount: () -> Unit,
-    onClickModelBadge: () -> Unit
+    onOpenDrawer: () -> Unit,
+    onStartNewSession: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    val isTeacher = userRole == UserRole.TEACHER
     Surface(
-        color = GuruSobatColors.Surface.copy(alpha = 0.92f),
+        color = GuruSobatColors.Surface.copy(alpha = 0.96f),
         shadowElevation = 2.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -371,18 +395,28 @@ private fun GuruSobatTopHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 8.dp, vertical = 8.dp)
                 .fillMaxWidth()
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f, fill = false)
             ) {
-                // Stitch Atelier Brand Mark
+                IconButton(
+                    onClick = onOpenDrawer,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Menu,
+                        contentDescription = strings.drawerMenuDesc,
+                        tint = GuruSobatColors.BiruIndigo
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(30.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(GuruSobatColors.BiruIndigo)
                 ) {
@@ -390,140 +424,336 @@ private fun GuruSobatTopHeader(
                         Icons.Default.Architecture,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = strings.appName,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = GuruSobatColors.BiruIndigo,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = if (isTeacher) GuruSobatColors.KunyitSoft else GuruSobatColors.SurfaceContainerHigh,
-                        modifier = Modifier.clickable { onOpenAccount() }
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isTeacher) Icons.Default.School else Icons.Default.Person,
-                                contentDescription = strings.accountSheetTitle,
-                                tint = if (isTeacher) GuruSobatColors.KunyitNusantara else GuruSobatColors.BiruIndigo,
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Text(
-                                text = if (isTeacher) strings.roleBadgeTeacher else strings.roleBadgeStudent,
-                                fontSize = 9.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isTeacher) GuruSobatColors.KunyitNusantara else GuruSobatColors.BiruIndigo,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                Text(
+                    text = strings.appName,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    color = GuruSobatColors.BiruIndigo,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+
+            if (showNewSessionButton) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = GuruSobatColors.BiruIndigo,
+                    shadowElevation = 1.dp,
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .size(34.dp)
+                        .clickable { onStartNewSession() }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = strings.newSessionDesc,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
+        }
+    }
+}
 
+@Composable
+private fun GuruSobatDrawerContent(
+    vm: GuruSobatViewModel,
+    profile: UserProfile,
+    onCloseDrawer: () -> Unit,
+    onOpenAccount: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val isTeacher = profile.role == UserRole.TEACHER
+    val isNanoFirst = vm.selectedHybridMode == HybridModeOption.PREFER_ON_DEVICE ||
+        vm.selectedHybridMode == HybridModeOption.ONLY_ON_DEVICE
+    val recentSessions = vm.sessionHistory.take(5)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 16.dp)
+    ) {
+        // Drawer Header
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(GuruSobatColors.BiruIndigo)
+                ) {
+                    Icon(
+                        Icons.Default.Architecture,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = strings.appName,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        color = GuruSobatColors.BiruIndigo
+                    )
+                    Text(
+                        text = profile.displayName,
+                        fontSize = 11.sp,
+                        color = GuruSobatColors.SlateMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = if (isTeacher) GuruSobatColors.KunyitSoft else GuruSobatColors.SurfaceContainerHigh,
+                modifier = Modifier.clickable { onOpenAccount() }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isTeacher) Icons.Default.School else Icons.Default.Person,
+                        contentDescription = strings.accountSheetTitle,
+                        tint = if (isTeacher) GuruSobatColors.KunyitNusantara else GuruSobatColors.BiruIndigo,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = if (isTeacher) strings.roleBadgeTeacher else strings.roleBadgeStudent,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isTeacher) GuruSobatColors.KunyitNusantara else GuruSobatColors.BiruIndigo
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = GuruSobatColors.OutlineVariant.copy(alpha = 0.35f))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Primary Actions: New Session & Problem Bank
+        NavigationDrawerItem(
+            label = { Text(strings.newSessionBtn, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) },
+            icon = { Icon(Icons.Default.Add, contentDescription = null) },
+            selected = false,
+            onClick = {
+                vm.activeTab = WorkspaceTab.STUDENT
+                vm.startNewSession()
+                onCloseDrawer()
+            },
+            colors = NavigationDrawerItemDefaults.colors(
+                unselectedContainerColor = GuruSobatColors.LangitSoft.copy(alpha = 0.45f),
+                unselectedIconColor = GuruSobatColors.BiruIndigo,
+                unselectedTextColor = GuruSobatColors.BiruIndigo
+            )
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        NavigationDrawerItem(
+            label = { Text(strings.bankSoalBtn, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) },
+            icon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null) },
+            selected = false,
+            onClick = {
+                vm.activeTab = WorkspaceTab.STUDENT
+                vm.showProblemBankSheet = true
+                onCloseDrawer()
+            },
+            colors = NavigationDrawerItemDefaults.colors(
+                unselectedContainerColor = Color.Transparent,
+                unselectedIconColor = GuruSobatColors.BiruIndigo,
+                unselectedTextColor = GuruSobatColors.TintaSamudra
+            )
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+        HorizontalDivider(color = GuruSobatColors.OutlineVariant.copy(alpha = 0.35f))
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Recent Chat History (Last 5)
+        Text(
+            text = strings.recentHistoryTitle.uppercase(),
+            fontSize = 10.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            color = GuruSobatColors.Outline,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+        )
+        if (recentSessions.isEmpty()) {
+            Text(
+                text = strings.historyEmptyText,
+                fontSize = 12.sp,
+                color = GuruSobatColors.SlateMuted,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+            )
+        } else {
+            recentSessions.forEach { saved ->
+                NavigationDrawerItem(
+                    label = {
+                        Text(
+                            text = saved.title,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    icon = {
+                        Icon(
+                            Icons.Default.History,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    selected = false,
+                    onClick = {
+                        vm.activeTab = WorkspaceTab.STUDENT
+                        vm.loadSavedSession(saved)
+                        onCloseDrawer()
+                    },
+                    colors = NavigationDrawerItemDefaults.colors(
+                        unselectedContainerColor = Color.Transparent,
+                        unselectedIconColor = GuruSobatColors.SlateMuted,
+                        unselectedTextColor = GuruSobatColors.TintaSamudra
+                    )
+                )
+            }
+
+            // Open complete list in a full-screen view
+            NavigationDrawerItem(
+                label = {
+                    Text(
+                        text = "${strings.seeAllHistory} (${vm.sessionHistory.size})",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                icon = {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                selected = false,
+                onClick = {
+                    vm.activeTab = WorkspaceTab.STUDENT
+                    vm.showFullHistorySheet = true
+                    onCloseDrawer()
+                },
+                colors = NavigationDrawerItemDefaults.colors(
+                    unselectedContainerColor = Color.Transparent,
+                    unselectedIconColor = GuruSobatColors.BiruIndigo,
+                    unselectedTextColor = GuruSobatColors.BiruIndigo
+                )
+            )
+        }
+
+        Spacer(modifier = Modifier.weight(1f, fill = true))
+        Spacer(modifier = Modifier.height(12.dp))
+        HorizontalDivider(color = GuruSobatColors.OutlineVariant.copy(alpha = 0.35f))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Model Mode Row (Teacher opens Hybrid AI settings; Student sees active mode)
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = if (isNanoFirst) GuruSobatColors.ZamrudSoft.copy(alpha = 0.55f) else GuruSobatColors.SurfaceContainerLow,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    if (vm.canAccessTab(WorkspaceTab.SETTINGS)) {
+                        vm.activeTab = WorkspaceTab.SETTINGS
+                        onCloseDrawer()
+                    } else {
+                        onOpenAccount()
+                    }
+                }
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                // High-Contrast New Session Icon Button
-                if (showNewSessionButton) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = GuruSobatColors.BiruIndigo,
-                        shadowElevation = 1.dp,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clickable { onStartNewSession() }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.Add,
-                                contentDescription = strings.newSessionDesc,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Memory,
+                        contentDescription = null,
+                        tint = if (isNanoFirst) GuruSobatColors.ZamrudNano else GuruSobatColors.BiruIndigo,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = strings.aiEngineLabel,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = GuruSobatColors.TintaSamudra
+                    )
                 }
+                Text(
+                    text = if (isNanoFirst) "• Nano" else "• Cloud",
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isNanoFirst) GuruSobatColors.ZamrudNano else GuruSobatColors.BiruIndigo
+                )
+            }
+        }
 
-                // Stitch Segmented Language Switcher (ID | EN)
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = GuruSobatColors.SurfaceContainerLow,
-                    modifier = Modifier.clickable { onToggleLanguage() }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 7.dp)
-                    ) {
-                        Text(
-                            text = "ID",
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = if (appLanguage == AppLanguage.ID) FontWeight.Bold else FontWeight.Medium,
-                            color = if (appLanguage == AppLanguage.ID) GuruSobatColors.BiruIndigo else GuruSobatColors.Outline
-                        )
-                        Text(
-                            text = "|",
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = GuruSobatColors.OutlineVariant,
-                            modifier = Modifier.padding(horizontal = 2.dp)
-                        )
-                        Text(
-                            text = "EN",
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = if (appLanguage == AppLanguage.EN) FontWeight.Bold else FontWeight.Medium,
-                            color = if (appLanguage == AppLanguage.EN) GuruSobatColors.BiruIndigo else GuruSobatColors.Outline
-                        )
-                    }
-                }
+        Spacer(modifier = Modifier.height(8.dp))
 
-                // Stitch Hybrid AI / Avatar Pill
-                val isNanoFirst = selectedMode == HybridModeOption.PREFER_ON_DEVICE || selectedMode == HybridModeOption.ONLY_ON_DEVICE
-                Surface(
-                    shape = CircleShape,
-                    color = if (isNanoFirst) GuruSobatColors.ZamrudSoft else GuruSobatColors.SurfaceContainerHigh,
-                    border = BorderStroke(
-                        1.5.dp,
-                        if (isNanoFirst) GuruSobatColors.ZamrudNano.copy(alpha = 0.4f) else GuruSobatColors.BiruIndigo.copy(alpha = 0.25f)
-                    ),
-                    modifier = Modifier.clickable { onClickModelBadge() }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(if (isNanoFirst) GuruSobatColors.ZamrudNano else GuruSobatColors.BiruIndigo)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (isNanoFirst) "Nano" else "Cloud",
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isNanoFirst) GuruSobatColors.ZamrudNano else GuruSobatColors.BiruIndigo
-                        )
-                    }
+        // Language Switcher Row (ID | EN)
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = GuruSobatColors.SurfaceContainerLow,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { vm.toggleLanguage() }
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Language,
+                        contentDescription = null,
+                        tint = GuruSobatColors.BiruIndigo,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = strings.languageLabel,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = GuruSobatColors.TintaSamudra
+                    )
                 }
+                Text(
+                    text = if (vm.appLanguage == AppLanguage.ID) "ID | en" else "id | EN",
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = GuruSobatColors.BiruIndigo
+                )
             }
         }
     }

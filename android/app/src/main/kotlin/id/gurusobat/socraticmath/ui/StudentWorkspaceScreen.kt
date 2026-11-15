@@ -120,8 +120,6 @@ fun StudentWorkspaceScreen(
     val context = LocalContext.current
     var inputText by remember { mutableStateOf("") }
     var showMathPalette by remember { mutableStateOf(false) }
-    var showProblemBankSheet by remember { mutableStateOf(false) }
-    var showHistorySheet by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
 
@@ -176,20 +174,7 @@ fun StudentWorkspaceScreen(
         // 1. Stitch Connected 4-Step Inquiry Workflow Strip
         SocraticConnectedStepper(activeStage = viewModel.socraticStage)
 
-        // 2. PINNED Quick Action Bar (Problem Bank + History)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-        ) {
-            StitchProblemContextCard(
-                viewModel = viewModel,
-                onOpenProblemBank = { showProblemBankSheet = true },
-                onOpenHistory = { showHistorySheet = true }
-            )
-        }
-
-        // 3. Scrollable Socratic Dialogue Stream
+        // 2. Scrollable Socratic Dialogue Stream
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -429,40 +414,83 @@ fun StudentWorkspaceScreen(
     }
 
     // Problem Bank Bottom Sheet
-    if (showProblemBankSheet) {
+    if (viewModel.showProblemBankSheet) {
         ModalBottomSheet(
-            onDismissRequest = { showProblemBankSheet = false },
+            onDismissRequest = { viewModel.showProblemBankSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Color.White
         ) {
             ProblemBankSheetContent(
                 viewModel = viewModel,
                 onSelectProblem = { problem ->
-                    showProblemBankSheet = false
+                    viewModel.showProblemBankSheet = false
                     viewModel.startNewSessionWithProblem(problem)
                 }
             )
         }
     }
 
-    // Session History Bottom Sheet
-    if (showHistorySheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showHistorySheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
+    // Complete Session History Full-Screen Modal
+    if (viewModel.showFullHistorySheet) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { viewModel.showFullHistorySheet = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            SessionHistorySheetContent(
-                viewModel = viewModel,
-                onStartNewSession = {
-                    showHistorySheet = false
-                    viewModel.startNewSession()
-                },
-                onSelectSession = { saved ->
-                    showHistorySheet = false
-                    viewModel.loadSavedSession(saved)
+            Surface(
+                color = GuruSobatColors.Surface,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = GuruSobatColors.SurfaceContainerHigh,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clickable { viewModel.showFullHistorySheet = false }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = null,
+                                    tint = GuruSobatColors.BiruIndigo,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = strings.allHistoryTitle,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = GuruSobatColors.BiruIndigo
+                        )
+                    }
+                    androidx.compose.material3.HorizontalDivider(
+                        color = GuruSobatColors.OutlineVariant.copy(alpha = 0.3f)
+                    )
+                    SessionHistorySheetContent(
+                        viewModel = viewModel,
+                        onStartNewSession = {
+                            viewModel.showFullHistorySheet = false
+                            viewModel.startNewSession()
+                        },
+                        onSelectSession = { saved ->
+                            viewModel.showFullHistorySheet = false
+                            viewModel.loadSavedSession(saved)
+                        }
+                    )
                 }
-            )
+            }
         }
     }
 }
@@ -521,91 +549,6 @@ private fun SocraticConnectedStepper(activeStage: Int) {
                             .padding(horizontal = 4.dp)
                             .size(11.dp)
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StitchProblemContextCard(
-    viewModel: GuruSobatViewModel,
-    onOpenProblemBank: () -> Unit,
-    onOpenHistory: () -> Unit
-) {
-    val strings = LocalAppStrings.current
-    Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp)
-        ) {
-            // Bank Soal Button
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = GuruSobatColors.LangitSoft,
-                modifier = Modifier.clickable { onOpenProblemBank() }
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.MenuBook,
-                        contentDescription = strings.bankSoalBtn,
-                        tint = GuruSobatColors.BiruIndigo,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = strings.bankSoalBtn,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = GuruSobatColors.BiruIndigo
-                    )
-                }
-            }
-
-            // Session History Button
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = GuruSobatColors.SurfaceContainerLow,
-                modifier = Modifier.clickable { onOpenHistory() }
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        Icons.Default.History,
-                        contentDescription = strings.historyBtn,
-                        tint = GuruSobatColors.SlateMuted,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = strings.historyBtn,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = GuruSobatColors.SlateMuted
-                    )
-                    if (viewModel.sessionHistory.isNotEmpty()) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "(${viewModel.sessionHistory.size})",
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = GuruSobatColors.BiruIndigo
-                        )
-                    }
                 }
             }
         }

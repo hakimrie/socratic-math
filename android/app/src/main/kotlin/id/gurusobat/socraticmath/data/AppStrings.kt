@@ -165,7 +165,13 @@ data class AppStrings(
     val signOutBtn: String,
     val accountSheetTitle: String,
     val roleBadgeStudent: String,
-    val roleBadgeTeacher: String
+    val roleBadgeTeacher: String,
+    val drawerMenuDesc: String,
+    val recentHistoryTitle: String,
+    val seeAllHistory: String,
+    val allHistoryTitle: String,
+    val aiEngineLabel: String,
+    val languageLabel: String
 )
 
 val StringsId = AppStrings(
@@ -330,7 +336,13 @@ val StringsId = AppStrings(
     signOutBtn = "Keluar / Ganti Akun",
     accountSheetTitle = "Profil & Peran Aktif",
     roleBadgeStudent = "SISWA",
-    roleBadgeTeacher = "GURU"
+    roleBadgeTeacher = "GURU",
+    drawerMenuDesc = "Buka Menu",
+    recentHistoryTitle = "Riwayat Terbaru",
+    seeAllHistory = "Lihat Semua Riwayat",
+    allHistoryTitle = "Semua Riwayat Sesi",
+    aiEngineLabel = "Mode AI",
+    languageLabel = "Bahasa"
 )
 
 val StringsEn = AppStrings(
@@ -495,7 +507,13 @@ val StringsEn = AppStrings(
     signOutBtn = "Sign Out / Switch Account",
     accountSheetTitle = "Active Profile & Role",
     roleBadgeStudent = "STUDENT",
-    roleBadgeTeacher = "TEACHER"
+    roleBadgeTeacher = "TEACHER",
+    drawerMenuDesc = "Open Menu",
+    recentHistoryTitle = "Recent Chats",
+    seeAllHistory = "See All History",
+    allHistoryTitle = "All Chat History",
+    aiEngineLabel = "AI Engine",
+    languageLabel = "Language"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
