@@ -123,8 +123,6 @@ class FirebaseHybridRepository(private val context: Context) {
 
     @OptIn(PublicPreviewAPI::class)
     fun streamSocraticChat(
-        fase: KurikulumFase,
-        topicName: String,
         scaffolding: ScaffoldingLevel,
         historyMessages: List<ChatMessage>,
         userPrompt: String,
@@ -136,7 +134,7 @@ class FirebaseHybridRepository(private val context: Context) {
             return@flow
         }
 
-        val systemInstructionText = SocraticGuardrailEngine.buildSystemPrompt(fase, topicName, scaffolding, language)
+        val systemInstructionText = SocraticGuardrailEngine.buildSystemPrompt(scaffolding, language)
         val app = ensureFirebaseApp()
 
         // If ONLY_ON_DEVICE or PREFER_ON_DEVICE is chosen, Firebase AI Logic OnDeviceConfig can run
@@ -194,8 +192,6 @@ class FirebaseHybridRepository(private val context: Context) {
         // Pedagogical Socratic Fallback (Interactive Demo Mode when Firebase API key is not yet entered)
         val fallbackReply = SocraticGuardrailEngine.generateLocalSocraticFallback(
             userMessage = userPrompt,
-            fase = fase,
-            topicName = topicName,
             scaffolding = scaffolding,
             language = language
         )
@@ -211,15 +207,11 @@ class FirebaseHybridRepository(private val context: Context) {
 
     @OptIn(PublicPreviewAPI::class)
     suspend fun analyzeMultimodalMathImage(
-        fase: KurikulumFase,
-        topicName: String,
         promptText: String,
         bitmap: Bitmap,
         language: AppLanguage = appLanguage
     ): Pair<String, InferenceSourceType> {
         val systemInstructionText = SocraticGuardrailEngine.buildSystemPrompt(
-            fase = fase,
-            topicName = topicName,
             scaffolding = ScaffoldingLevel.ADAPTIVE,
             language = language
         )
@@ -248,10 +240,10 @@ class FirebaseHybridRepository(private val context: Context) {
         }
 
         val fallback = if (language == AppLanguage.EN) {
-            "Guru-Sobat received your math sketch (${bitmap.width}×${bitmap.height} px) for $topicName! 🎨 " +
+            "Guru-Sobat received your math sketch (${bitmap.width}×${bitmap.height} px)! 🎨 " +
                 "Look at the first step you wrote in the image: which variable or number would you like to simplify first?"
         } else {
-            "Guru-Sobat telah menerima gambar coretanmu (${bitmap.width}×${bitmap.height} px) pada topik $topicName! 🎨 " +
+            "Guru-Sobat telah menerima gambar coretanmu (${bitmap.width}×${bitmap.height} px)! 🎨 " +
                 "Perhatikan langkah pertama yang kamu tulis di gambar tersebut: variabel atau angka mana yang ingin kamu sederhanakan lebih dulu?"
         }
         return fallback to InferenceSourceType.LOCAL_SIMULATION

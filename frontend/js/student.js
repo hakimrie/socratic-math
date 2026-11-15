@@ -133,19 +133,21 @@ const StudentApp = {
   },
 
   renderProblemBank() {
-    const faseObj = this.fasesData[this.currentFase];
     const sampleChips = document.getElementById('sample-chips-container');
-    if (!faseObj || !sampleChips) return;
+    if (!sampleChips || !this.fasesData) return;
 
     sampleChips.innerHTML = '';
 
-    // Find active topic
-    const activeTopic = faseObj.topics.find(t => t.id === this.currentTopicId) || faseObj.topics[0];
-    if (!activeTopic) return;
-
-    const allProblems = activeTopic.problems && activeTopic.problems.length > 0
-      ? activeTopic.problems
-      : [{ level: 'Latihan', title: activeTopic.name, question: activeTopic.sample_problem, hint: 'Pahami apa yang diketahui dan apa yang ditanyakan.', category: 'reguler' }];
+    // Aggregate practice problems across all available topics so students don't need to pick Fase/Topic first
+    const allProblems = [];
+    Object.values(this.fasesData).forEach((faseObj) => {
+      (faseObj.topics || []).forEach((topic) => {
+        const probs = topic.problems && topic.problems.length > 0
+          ? topic.problems
+          : [{ level: 'Latihan', title: topic.name, question: topic.sample_problem, hint: 'Pahami apa yang diketahui dan apa yang ditanyakan.', category: 'reguler' }];
+        probs.forEach((p) => allProblems.push({ ...p, topicName: topic.name }));
+      });
+    });
 
     // Synchronize category filter buttons state
     const cat = this.activeProblemCategory || 'all';
@@ -164,11 +166,11 @@ const StudentApp = {
       filteredProblems = allProblems.filter(p => !p.category || p.category === 'reguler');
     }
 
-    // Header showing topic name & count
+    // Header showing Bank Soal & count
     const topicHeading = document.createElement('div');
     topicHeading.className = 'text-[11px] font-bold text-blue-800 bg-blue-50/90 px-3 py-1.5 rounded-xl border border-blue-100 flex items-center justify-between mb-2.5';
     topicHeading.innerHTML = `
-      <span class="truncate">📖 ${activeTopic.name}</span>
+      <span class="truncate">📖 Bank Soal Latihan</span>
       <span class="text-[10px] text-slate-500 font-medium shrink-0 ml-1">${filteredProblems.length} latihan</span>
     `;
     sampleChips.appendChild(topicHeading);
@@ -312,13 +314,12 @@ const StudentApp = {
   updateRibbon() {
     const ribbonFase = document.getElementById('ribbon-fase-badge');
     const ribbonTopic = document.getElementById('ribbon-topic-name');
-    const faseObj = this.fasesData[this.currentFase];
 
-    if (ribbonFase && faseObj) {
-      ribbonFase.textContent = `${faseObj.code} (${faseObj.grades})`;
+    if (ribbonFase) {
+      ribbonFase.textContent = 'Matematika Adaptif';
     }
     if (ribbonTopic) {
-      ribbonTopic.textContent = this.currentTopicName || 'Matematika';
+      ribbonTopic.textContent = 'Bimbingan Sokratik';
     }
   },
 
@@ -551,11 +552,11 @@ const StudentApp = {
   },
 
   addWelcomeMessage() {
-    const welcomeText = `Halo! Saya **Guru-Sobat**, teman belajar matematika Kurikulum Merdeka kamu. 🌿
-    
-Saya siap memandumu membedah langkah matematika secara bertahap tanpa membocorkan jawaban langsung, agar kamu benar-benar paham konsepnya dan siap menghadapi asesmen!
+    const welcomeText = `Halo! Saya **Guru-Sobat**, teman belajar matematikamu. 🌿
 
-Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
+Saya siap memandumu membedah langkah matematika secara bertahap tanpa membocorkan jawaban langsung, agar kamu benar-benar paham konsepnya!
+
+Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank Soal di sebelah kiri.`;
     const welcomeDiv = this.appendMessage('assistant', welcomeText, false);
     if (welcomeDiv) {
       this.attachAssistantQuickChips(welcomeDiv.querySelector('.chat-bubble-assistant'));
@@ -930,9 +931,6 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
         body: JSON.stringify({
           session_id: this.sessionId,
           student_name: this.studentName,
-          fase_id: this.currentFase,
-          topic_id: this.currentTopicId,
-          topic_name: this.currentTopicName,
           scaffolding_level: activeScaffold,
           messages: this.messages,
           stream: true
@@ -1814,9 +1812,6 @@ Apa materi atau soal matematika yang sedang kamu pelajari hari ini?`;
     const formData = new FormData();
     formData.append('session_id', this.sessionId);
     formData.append('student_name', this.studentName);
-    formData.append('fase_id', this.currentFase);
-    formData.append('topic_id', this.currentTopicId);
-    formData.append('topic_name', this.currentTopicName);
     formData.append('prompt', promptText);
     formData.append('file', file);
 

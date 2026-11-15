@@ -121,8 +121,6 @@ fun StudentWorkspaceScreen(
     var showMathPalette by remember { mutableStateOf(false) }
     var showProblemBankSheet by remember { mutableStateOf(false) }
     var showHistorySheet by remember { mutableStateOf(false) }
-    var showFaseMenu by remember { mutableStateOf(false) }
-    var showTopicMenu by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
 
@@ -177,7 +175,7 @@ fun StudentWorkspaceScreen(
         // 1. Stitch Connected 4-Step Inquiry Workflow Strip
         SocraticConnectedStepper(activeStage = viewModel.socraticStage)
 
-        // 2. PINNED Topic & Curriculum Bar (Always visible at top, never scrolled away!)
+        // 2. PINNED Quick Action Bar (Problem Bank + History)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -185,10 +183,6 @@ fun StudentWorkspaceScreen(
         ) {
             StitchProblemContextCard(
                 viewModel = viewModel,
-                showFaseMenu = showFaseMenu,
-                onShowFaseMenuChange = { showFaseMenu = it },
-                showTopicMenu = showTopicMenu,
-                onShowTopicMenuChange = { showTopicMenu = it },
                 onOpenProblemBank = { showProblemBankSheet = true },
                 onOpenHistory = { showHistorySheet = true }
             )
@@ -533,10 +527,6 @@ private fun SocraticConnectedStepper(activeStage: Int) {
 @Composable
 private fun StitchProblemContextCard(
     viewModel: GuruSobatViewModel,
-    showFaseMenu: Boolean,
-    onShowFaseMenuChange: (Boolean) -> Unit,
-    showTopicMenu: Boolean,
-    onShowTopicMenuChange: (Boolean) -> Unit,
     onOpenProblemBank: () -> Unit,
     onOpenHistory: () -> Unit
 ) {
@@ -554,139 +544,64 @@ private fun StitchProblemContextCard(
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState())
+            // Bank Soal Button
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = GuruSobatColors.LangitSoft,
+                modifier = Modifier.clickable { onOpenProblemBank() }
             ) {
-                // Fase Selector Pill
-                Box {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = GuruSobatColors.KunyitSoft,
-                        modifier = Modifier.clickable { onShowFaseMenuChange(true) }
-                    ) {
-                        Text(
-                            text = "${viewModel.currentFase.code} ▾",
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = GuruSobatColors.OnSecondaryFixed,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = showFaseMenu,
-                        onDismissRequest = { onShowFaseMenuChange(false) }
-                    ) {
-                        KurikulumRepository.fases.forEach { fase ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text("${fase.emoji} ${fase.code} (${fase.grades}) — ${fase.title}", fontSize = 13.sp)
-                                },
-                                onClick = {
-                                    viewModel.selectFase(fase)
-                                    onShowFaseMenuChange(false)
-                                }
-                            )
-                        }
-                    }
-                }
-
-                // Topic Selector Pill
-                Box {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = GuruSobatColors.SurfaceContainerHigh,
-                        modifier = Modifier.clickable { onShowTopicMenuChange(true) }
-                    ) {
-                        Text(
-                            text = "${viewModel.currentTopic.name} ▾",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = GuruSobatColors.BiruIndigo,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = showTopicMenu,
-                        onDismissRequest = { onShowTopicMenuChange(false) }
-                    ) {
-                        viewModel.currentFase.topics.forEach { topic ->
-                            DropdownMenuItem(
-                                text = { Text(topic.name, fontSize = 13.sp) },
-                                onClick = {
-                                    viewModel.selectTopic(topic)
-                                    onShowTopicMenuChange(false)
-                                }
-                            )
-                        }
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.MenuBook,
+                        contentDescription = strings.bankSoalBtn,
+                        tint = GuruSobatColors.BiruIndigo,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = strings.bankSoalBtn,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = GuruSobatColors.BiruIndigo
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            // Session History Button
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = GuruSobatColors.SurfaceContainerLow,
+                modifier = Modifier.clickable { onOpenHistory() }
             ) {
-                // Bank Soal Button
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = GuruSobatColors.LangitSoft,
-                    modifier = Modifier.clickable { onOpenProblemBank() }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.MenuBook,
-                            contentDescription = strings.bankSoalBtn,
-                            tint = GuruSobatColors.BiruIndigo,
-                            modifier = Modifier.size(13.dp)
-                        )
+                    Icon(
+                        Icons.Default.History,
+                        contentDescription = strings.historyBtn,
+                        tint = GuruSobatColors.SlateMuted,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = strings.historyBtn,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = GuruSobatColors.SlateMuted
+                    )
+                    if (viewModel.sessionHistory.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = strings.bankSoalBtn,
-                            fontSize = 11.sp,
+                            text = "(${viewModel.sessionHistory.size})",
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             color = GuruSobatColors.BiruIndigo
                         )
-                    }
-                }
-
-                // Session History Button
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = GuruSobatColors.SurfaceContainerLow,
-                    modifier = Modifier.clickable { onOpenHistory() }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.History,
-                            contentDescription = strings.historyBtn,
-                            tint = GuruSobatColors.SlateMuted,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        if (viewModel.sessionHistory.isNotEmpty()) {
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = "${viewModel.sessionHistory.size}",
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                color = GuruSobatColors.BiruIndigo
-                            )
-                        }
                     }
                 }
             }

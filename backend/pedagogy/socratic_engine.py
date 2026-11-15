@@ -66,29 +66,27 @@ You are "Guru-Sobat", an intelligent, warm, patient, and supportive Socratic mat
     @classmethod
     def build_system_instruction(
         cls,
-        fase_id: str = "fase_d",
-        topic_name: Optional[str] = None,
         retrieved_curriculum_chunk: Optional[str] = None,
         scaffolding_level: str = "adaptive"
     ) -> str:
-        fase_data = KURIKULUM_MERDEKA_FASES.get(fase_id, KURIKULUM_MERDEKA_FASES["fase_d"])
-        
-        curriculum_block = ""
         if retrieved_curriculum_chunk:
             curriculum_block = f"\n- Rujukan Materi SIBI/BSE Kemendikdasmen:\n{retrieved_curriculum_chunk.strip()}\n"
         else:
-            curriculum_block = f"\n- Capaian Pembelajaran: {fase_data['description']}\n"
-            
+            curriculum_block = (
+                "\n- Mode: Matematika Adaptif (identifikasi jenjang kelas, topik, dan konsep matematika "
+                "langsung dari pertanyaan atau foto soal siswa, lalu sesuaikan bimbingan Sokratik dengan tingkatannya).\n"
+            )
+
         scaffold_instr = cls.SCAFFOLDING_LEVELS.get(
             scaffolding_level,
             cls.SCAFFOLDING_LEVELS["adaptive"]
         )
-        
+
         return cls.SYSTEM_PROMPT_TEMPLATE.format(
-            fase_code=fase_data["code"],
-            grades=fase_data["grades"],
-            fase_title=fase_data["title"],
-            topic_name=topic_name or "Matematika Kurikulum Merdeka",
+            fase_code="Adaptif",
+            grades="SD / SMP / SMA",
+            fase_title="Matematika Umum",
+            topic_name="Matematika Adaptif",
             curriculum_context_block=curriculum_block,
             scaffolding_level=scaffolding_level,
             scaffolding_instruction=scaffold_instr

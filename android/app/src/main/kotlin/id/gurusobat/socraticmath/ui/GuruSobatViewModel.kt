@@ -411,17 +411,13 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         messages.clear()
         socraticStage = 1
         val welcomeText = if (appLanguage == AppLanguage.EN) {
-            "Hi! I'm Guru-Sobat, your Socratic math companion for ${currentFase.code} (${currentFase.grades}) on ${currentTopic.name}.\n\n" +
-                "Remember, I won't give away the final answer—I'll guide you step-by-step. " +
-                "Type your own problem, pick one from the Problem Bank, or try this starter:\n\n" +
-                "\"${currentTopic.sampleProblem}\"\n\n" +
-                "What information do we know first from this problem?"
+            "Hi! I'm Guru-Sobat, your Socratic math companion.\n\n" +
+                "I won't give away the final answer—I'll guide you step-by-step on any math problem. " +
+                "Type or snap a photo of your problem, or pick a practice question from the Problem Bank."
         } else {
-            "Halo! Aku Guru-Sobat, teman belajar matematikamu untuk ${currentFase.code} (${currentFase.grades}) pada topik ${currentTopic.name}.\n\n" +
-                "Ingat, aku tidak akan langsung memberikan kunci jawaban akhir, melainkan memandumu langkah demi langkah. " +
-                "Coba ketik soalmu, pilih dari Bank Soal Kurikulum Merdeka, atau coba soal pemantik ini:\n\n" +
-                "\"${currentTopic.sampleProblem}\"\n\n" +
-                "Menurutmu, informasi apa yang pertama kali kita ketahui dari soal tersebut?"
+            "Halo! Aku Guru-Sobat, teman belajar matematikamu.\n\n" +
+                "Aku tidak akan langsung memberi kunci jawaban, melainkan memandumu langkah demi langkah untuk soal matematika apa pun. " +
+                "Ketik atau foto soalmu, atau pilih latihan dari Bank Soal."
         }
         messages.add(
             ChatMessage(
@@ -469,8 +465,6 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
             var finalSource = InferenceSourceType.ON_DEVICE
             try {
                 hybridRepo.streamSocraticChat(
-                    fase = currentFase,
-                    topicName = currentTopic.name,
                     scaffolding = activeScaffolding,
                     historyMessages = historySnapshot,
                     userPrompt = text,
@@ -558,8 +552,6 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             try {
                 val (reply, source) = hybridRepo.analyzeMultimodalMathImage(
-                    fase = currentFase,
-                    topicName = currentTopic.name,
                     promptText = prompt,
                     bitmap = bitmap,
                     language = appLanguage
@@ -646,9 +638,9 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
             bitmap = bitmap,
             label = if (appLanguage == AppLanguage.EN) "Attached Scratchpad" else "Coretan Terlampir",
             prompt = if (appLanguage == AppLanguage.EN) {
-                "Here is my handwritten scratchpad work for ${currentTopic.name}. Are my steps on the right track? Guide me Socratically."
+                "Here is my handwritten scratchpad work. Are my steps on the right track? Guide me Socratically."
             } else {
-                "Ini adalah coretan langkah hitung saya untuk topik ${currentTopic.name}. Apakah langkah saya sudah tepat? Bimbing saya secara Sokratik."
+                "Ini adalah coretan langkah hitung saya. Apakah langkah saya sudah tepat? Bimbing saya secara Sokratik."
             }
         )
     }

@@ -23,9 +23,6 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     session_id: str
     student_name: str = "Siswa"
-    fase_id: str = "fase_d"
-    topic_id: Optional[str] = None
-    topic_name: Optional[str] = None
     messages: List[ChatMessage]
     scaffolding_level: str = "adaptive"
     stream: bool = True
@@ -55,8 +52,8 @@ async def chat_message(req: ChatRequest):
         DiagnosticTracker.record_turn(
             session_id=req.session_id,
             student_name=req.student_name,
-            fase_id=req.fase_id,
-            topic_id=req.topic_id or "umum",
+            fase_id="umum",
+            topic_id="umum",
             role="user",
             content=last_user_message,
             has_guardrail_trigger=True,
@@ -65,8 +62,8 @@ async def chat_message(req: ChatRequest):
         DiagnosticTracker.record_turn(
             session_id=req.session_id,
             student_name=req.student_name,
-            fase_id=req.fase_id,
-            topic_id=req.topic_id or "umum",
+            fase_id="umum",
+            topic_id="umum",
             role="assistant",
             content=guardrail_decision.override_message
         )
@@ -84,17 +81,13 @@ async def chat_message(req: ChatRequest):
             }
 
     # 3. Retrieve grounding curriculum knowledge from SIBI
-    # If the user asks a specific problem, search the question directly without forcing topic_name prefix
-    search_query = last_user_message.strip() if len(last_user_message.strip()) > 15 else f"{req.topic_name or ''} {last_user_message}".strip()
-    retrieved_chunks = await retriever.search(query=search_query, fase_id=req.fase_id, top_n=1)
+    retrieved_chunks = await retriever.search(query=last_user_message.strip(), fase_id=None, top_n=1)
     curriculum_context = ""
     if retrieved_chunks and retrieved_chunks[0].get("rrf_score", 0) > 0.01:
         curriculum_context = retriever.format_chunk_as_context(retrieved_chunks[0])
 
     # 4. Build RCTF System Instruction
     system_instruction = SocraticPromptBuilder.build_system_instruction(
-        fase_id=req.fase_id,
-        topic_name=req.topic_name,
         retrieved_curriculum_chunk=curriculum_context if curriculum_context else None,
         scaffolding_level=req.scaffolding_level
     )
@@ -119,8 +112,8 @@ async def chat_message(req: ChatRequest):
     DiagnosticTracker.record_turn(
         session_id=req.session_id,
         student_name=req.student_name,
-        fase_id=req.fase_id,
-        topic_id=req.topic_id or "umum",
+        fase_id="umum",
+        topic_id="umum",
         role="user",
         content=last_user_message,
         has_guardrail_trigger=False,
@@ -133,7 +126,7 @@ async def chat_message(req: ChatRequest):
             finish_reason = None
             logger.info(
                 f"[Chat Stream Start] session_id={req.session_id}, provider={llm.provider_id}, "
-                f"model={llm.model_name}, fase={req.fase_id}, topic={req.topic_name}"
+                f"model={llm.model_name}"
             )
             try:
                 async for item in llm.generate_stream(
@@ -182,8 +175,8 @@ async def chat_message(req: ChatRequest):
             DiagnosticTracker.record_turn(
                 session_id=req.session_id,
                 student_name=req.student_name,
-                fase_id=req.fase_id,
-                topic_id=req.topic_id or "umum",
+                fase_id="umum",
+                topic_id="umum",
                 role="assistant",
                 content=complete_text
             )
@@ -206,8 +199,8 @@ async def chat_message(req: ChatRequest):
         DiagnosticTracker.record_turn(
             session_id=req.session_id,
             student_name=req.student_name,
-            fase_id=req.fase_id,
-            topic_id=req.topic_id or "umum",
+            fase_id="umum",
+            topic_id="umum",
             role="assistant",
             content=reply
         )
@@ -218,9 +211,6 @@ async def chat_message(req: ChatRequest):
 async def chat_multimodal(
     session_id: str = Form(...),
     student_name: str = Form("Siswa"),
-    fase_id: str = Form("fase_d"),
-    topic_id: str = Form("umum"),
-    topic_name: str = Form("Matematika"),
     prompt: str = Form("Bantu saya memahami soal ini langkah demi langkah."),
     file: UploadFile = File(...)
 ):
@@ -255,8 +245,6 @@ async def chat_multimodal(
         prompt_instruction = f"[Foto Soal Matematika Siswa]\n{prompt}\nBimbing siswa langkah awal memahami soal tanpa memberikan jawaban akhir."
 
     system_instruction = SocraticPromptBuilder.build_system_instruction(
-        fase_id=fase_id,
-        topic_name=topic_name,
         scaffolding_level="level_2_langkah_awal" if is_scratchpad else "level_1_konsep"
     )
 
@@ -276,16 +264,16 @@ async def chat_multimodal(
     DiagnosticTracker.record_turn(
         session_id=session_id,
         student_name=student_name,
-        fase_id=fase_id,
-        topic_id=topic_id,
+        fase_id="umum",
+        topic_id="umum",
         role="user",
         content=f"[{action_label} Siswa]: {prompt}"
     )
     DiagnosticTracker.record_turn(
         session_id=session_id,
         student_name=student_name,
-        fase_id=fase_id,
-        topic_id=topic_id,
+        fase_id="umum",
+        topic_id="umum",
         role="assistant",
         content=reply
     )

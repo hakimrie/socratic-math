@@ -86,8 +86,6 @@ object SocraticGuardrailEngine {
     }
 
     fun buildSystemPrompt(
-        fase: KurikulumFase,
-        topicName: String,
         scaffolding: ScaffoldingLevel,
         language: AppLanguage = AppLanguage.ID
     ): String {
@@ -109,14 +107,12 @@ object SocraticGuardrailEngine {
 
         return """
 [ROLE & PERSONA]
-You are "Guru-Sobat", an intelligent, warm, patient, and supportive Socratic math tutor for students following Kurikulum Merdeka. Your tutoring style is dialogic, curious, and guiding step-by-step rather than lecturing.
+You are "Guru-Sobat", an intelligent, warm, patient, and supportive Socratic math tutor. Your tutoring style is dialogic, curious, and guiding step-by-step rather than lecturing.
 
 $languageDirective
 
-[CURRICULUM CONTEXT]
-- Student Learning Stage: ${fase.code} (${fase.grades}) - ${fase.title}
-- Learning Outcomes: ${fase.description}
-- Active Topic: $topicName
+[TUTORING CONTEXT]
+- Mode: Adaptive K-12 Mathematics (infer the grade level, topic, and concepts directly from the student's question or image, and adapt your Socratic guidance to their level).
 - Current Scaffolding Mode: ${scaffolding.instruction}
 
 [PEDAGOGICAL CORE]
@@ -205,8 +201,6 @@ Sertakan 4 bagian singkat berikut dalam Bahasa Indonesia:
      */
     fun generateLocalSocraticFallback(
         userMessage: String,
-        fase: KurikulumFase,
-        topicName: String,
         scaffolding: ScaffoldingLevel,
         language: AppLanguage = AppLanguage.ID
     ): String {
@@ -223,10 +217,10 @@ Sertakan 4 bagian singkat berikut dalam Bahasa Indonesia:
                     "Awesome, x = 7 is completely right! 🎉 Let's double check: 3(7) − 7 = 21 − 7 = 14. Ready to try a tougher problem with variables on both sides?"
 
                 lower.contains("first-step") || lower.contains("hint") ->
-                    "Sure! To start on $topicName (${fase.code}), let's separate two things: what numbers are given in the problem, and what quantity are we trying to find?"
+                    "Sure! To start on this problem, let's separate two things: what numbers are given in the problem, and what quantity are we trying to find?"
 
                 lower.contains("core concept") ->
-                    "The core idea of $topicName in ${fase.code} is keeping balance between expressions. Whatever operation you apply to one side, what must you do to the other side?"
+                    "The core idea in this problem is keeping balance and tracking relationships between quantities. Whatever operation you apply to one side, what must you do to keep things equivalent?"
 
                 lower.contains("simpler") ->
                     "Imagine a smaller example: 2x + 1 = 7. First we remove 1 from both sides to get 2x = 6. How can you apply that exact same pattern to your problem?"
@@ -235,7 +229,7 @@ Sertakan 4 bagian singkat berikut dalam Bahasa Indonesia:
                     "Being stuck is part of learning! 🌱 Tell Guru-Sobat: which number or phrase in the problem feels most confusing right now?"
 
                 else ->
-                    "Great start on $topicName! Looking at the numbers in your problem, which math operation (addition, subtraction, multiplication, or division) should we apply first?"
+                    "Great start! Looking at the numbers in your problem, which math operation (addition, subtraction, multiplication, or division) should we apply first?"
             }
         }
 
@@ -250,10 +244,10 @@ Sertakan 4 bagian singkat berikut dalam Bahasa Indonesia:
                 "Luar biasa, jawabanmu benar sekali: x = 7! 🎉 Mari kita uji kembali: 3(7) − 7 = 21 − 7 = 14 (terbukti tepat). Apakah kamu siap mencoba soal berikutnya dengan variabel di kedua ruas?"
 
             lower.contains("petunjuk langkah pertama") ->
-                "Tentu! Untuk memulai pada topik $topicName (${fase.code}), mari pisahkan dulu dua hal: angka atau informasi apa yang sudah diketahui di soal, dan apa yang sebenarnya ditanyakan?"
+                "Tentu! Untuk memulai pada soal ini, mari pisahkan dulu dua hal: angka atau informasi apa yang sudah diketahui di soal, dan apa yang sebenarnya ditanyakan?"
 
             lower.contains("konsep inti") ->
-                "Konsep inti dari $topicName pada ${fase.code} adalah menjaga keseimbangan hubungan antarbilangan. Jika kamu mengubah satu bagian persamaan atau perbandingan, apa yang harus kamu lakukan pada bagian pasangannya agar nilainya tetap setara?"
+                "Konsep inti pada soal ini adalah menjaga keseimbangan hubungan antarbilangan. Jika kamu mengubah satu bagian persamaan atau perbandingan, apa yang harus kamu lakukan pada bagian pasangannya agar nilainya tetap setara?"
 
             lower.contains("contoh angka sederhana") ->
                 "Bayangkan contoh yang lebih kecil: jika kamu punya 2 kotak pensil ditambah 1 pensil lepas sehingga totalnya 7 pensil (2x + 1 = 7), kita ambil dulu 1 pensil lepasnya sehingga tersisa 2x = 6. Nah, bagaimana kamu menerapkan pola yang sama pada soalmu tadi?"
@@ -262,7 +256,7 @@ Sertakan 4 bagian singkat berikut dalam Bahasa Indonesia:
                 "Tidak apa-apa merasa bingung, itu tandanya otakmu sedang bertumbuh! 🌱 Coba ceritakan ke Guru-Sobat: bagian kalimat atau angka mana pada soal tadi yang paling membuatmu ragu?"
 
             else ->
-                "Langkah awal yang menarik untuk topik $topicName! Berdasarkan aturan ${scaffolding.label}, coba perhatikan kembali hubungan antar angka pada soalmu: operasi hitung apa (penjumlahan, pengurangan, perkalian, atau pembagian) yang sebaiknya kita terapkan pertama kali?"
+                "Langkah awal yang menarik! Berdasarkan aturan ${scaffolding.label}, coba perhatikan kembali hubungan antar angka pada soalmu: operasi hitung apa (penjumlahan, pengurangan, perkalian, atau pembagian) yang sebaiknya kita terapkan pertama kali?"
         }
     }
 }
