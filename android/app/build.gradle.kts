@@ -94,4 +94,8 @@ dependencies {
   implementation("com.google.firebase:firebase-appcheck-playintegrity")
   implementation("com.google.firebase:firebase-appcheck-debug")
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
+
+  // ML Kit GenAI On-Device Speech Recognition & Text-to-Speech (AICore-backed, 0 MB APK impact)
+  implementation("com.google.mlkit:genai-speech-recognition:1.0.0-alpha2")
+  implementation("com.google.mlkit:genai-text-to-speech:1.0.0-alpha1")
 }

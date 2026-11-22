@@ -5,6 +5,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,6 +85,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -94,7 +107,11 @@ import id.gurusobat.socraticmath.ui.HybridAiSettingsScreen
 import id.gurusobat.socraticmath.ui.InteractiveScratchpadScreen
 import id.gurusobat.socraticmath.ui.StudentWorkspaceScreen
 import id.gurusobat.socraticmath.ui.TeacherDashboardScreen
+import id.gurusobat.socraticmath.ui.TutorAvatarState
+import id.gurusobat.socraticmath.ui.TutorAvatarStateMachine
 import id.gurusobat.socraticmath.ui.WorkspaceTab
+import id.gurusobat.socraticmath.ui.rememberGuruSobatHaptics
+import id.gurusobat.socraticmath.ui.springPressScale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -179,6 +196,7 @@ fun GuruSobatRootApp(
                                 )
                             } else {
                                 GuruSobatTopHeader(
+                                    tutorAvatarState = vm.tutorAvatarState,
                                     showNewSessionButton = vm.activeTab == WorkspaceTab.STUDENT,
                                     onOpenDrawer = { scope.launch { drawerState.open() } },
                                     onStartNewSession = { vm.startNewSession() }
@@ -202,39 +220,49 @@ fun GuruSobatRootApp(
                         .padding(innerPadding)
                         .consumeWindowInsets(innerPadding)
                         .imePadding()
-                    when (vm.activeTab) {
-                        WorkspaceTab.STUDENT -> StudentWorkspaceScreen(
-                            viewModel = vm,
-                            modifier = contentModifier
-                        )
-                        WorkspaceTab.SCRATCHPAD -> InteractiveScratchpadScreen(
-                            viewModel = vm,
-                            modifier = contentModifier
-                        )
-                        WorkspaceTab.TEACHER -> {
-                            if (vm.canAccessTab(WorkspaceTab.TEACHER)) {
-                                TeacherDashboardScreen(
-                                    viewModel = vm,
-                                    modifier = contentModifier
-                                )
-                            } else {
-                                StudentWorkspaceScreen(
-                                    viewModel = vm,
-                                    modifier = contentModifier
-                                )
+                    AnimatedContent(
+                        targetState = vm.activeTab,
+                        transitionSpec = {
+                            val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                            (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { (it * 0.08f * dir).toInt() })
+                                .togetherWith(fadeOut(tween(160)) + slideOutHorizontally(tween(180)) { (-it * 0.06f * dir).toInt() })
+                        },
+                        label = "workspaceTabTransition"
+                    ) { tab ->
+                        when (tab) {
+                            WorkspaceTab.STUDENT -> StudentWorkspaceScreen(
+                                viewModel = vm,
+                                modifier = contentModifier
+                            )
+                            WorkspaceTab.SCRATCHPAD -> InteractiveScratchpadScreen(
+                                viewModel = vm,
+                                modifier = contentModifier
+                            )
+                            WorkspaceTab.TEACHER -> {
+                                if (vm.canAccessTab(WorkspaceTab.TEACHER)) {
+                                    TeacherDashboardScreen(
+                                        viewModel = vm,
+                                        modifier = contentModifier
+                                    )
+                                } else {
+                                    StudentWorkspaceScreen(
+                                        viewModel = vm,
+                                        modifier = contentModifier
+                                    )
+                                }
                             }
-                        }
-                        WorkspaceTab.SETTINGS -> {
-                            if (vm.canAccessTab(WorkspaceTab.SETTINGS)) {
-                                HybridAiSettingsScreen(
-                                    viewModel = vm,
-                                    modifier = contentModifier
-                                )
-                            } else {
-                                StudentWorkspaceScreen(
-                                    viewModel = vm,
-                                    modifier = contentModifier
-                                )
+                            WorkspaceTab.SETTINGS -> {
+                                if (vm.canAccessTab(WorkspaceTab.SETTINGS)) {
+                                    HybridAiSettingsScreen(
+                                        viewModel = vm,
+                                        modifier = contentModifier
+                                    )
+                                } else {
+                                    StudentWorkspaceScreen(
+                                        viewModel = vm,
+                                        modifier = contentModifier
+                                    )
+                                }
                             }
                         }
                     }
@@ -334,21 +362,46 @@ private fun CompactNavItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tint = if (selected) GuruSobatColors.BiruIndigo else GuruSobatColors.SlateMuted
+    val haptics = rememberGuruSobatHaptics()
+    val tint by animateColorAsState(
+        targetValue = if (selected) GuruSobatColors.BiruIndigo else GuruSobatColors.SlateMuted,
+        animationSpec = tween(200),
+        label = "navTint"
+    )
+    val pillWidth by animateDpAsState(
+        targetValue = if (selected) 52.dp else 32.dp,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "navPillWidth"
+    )
+    val pillBg by animateColorAsState(
+        targetValue = if (selected) GuruSobatColors.SurfaceContainerHigh else Color.Transparent,
+        animationSpec = tween(220),
+        label = "navPillBg"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+        label = "navIconScale"
+    )
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .fillMaxHeight()
-            .clickable(onClick = onClick)
+            .springPressScale(pressedScale = 0.95f)
+            .clickable {
+                haptics.softTick()
+                onClick()
+            }
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .width(48.dp)
+                .width(pillWidth)
                 .height(26.dp)
                 .clip(RoundedCornerShape(13.dp))
-                .background(if (selected) GuruSobatColors.SurfaceContainerHigh else Color.Transparent)
+                .background(pillBg)
         ) {
             if (badgeCount > 0) {
                 BadgedBox(
@@ -362,7 +415,12 @@ private fun CompactNavItem(
                         imageVector = icon,
                         contentDescription = label,
                         tint = tint,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier
+                            .size(19.dp)
+                            .graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            }
                     )
                 }
             } else {
@@ -370,7 +428,12 @@ private fun CompactNavItem(
                     imageVector = icon,
                     contentDescription = label,
                     tint = tint,
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier
+                        .size(19.dp)
+                        .graphicsLayer {
+                            scaleX = iconScale
+                            scaleY = iconScale
+                        }
                 )
             }
         }
@@ -388,11 +451,13 @@ private fun CompactNavItem(
 
 @Composable
 private fun GuruSobatTopHeader(
+    tutorAvatarState: TutorAvatarState,
     showNewSessionButton: Boolean,
     onOpenDrawer: () -> Unit,
     onStartNewSession: () -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val haptics = rememberGuruSobatHaptics()
     Surface(
         color = GuruSobatColors.Surface.copy(alpha = 0.96f),
         shadowElevation = 2.dp,
@@ -411,8 +476,13 @@ private fun GuruSobatTopHeader(
                 modifier = Modifier.weight(1f, fill = false)
             ) {
                 IconButton(
-                    onClick = onOpenDrawer,
-                    modifier = Modifier.size(38.dp)
+                    onClick = {
+                        haptics.softTick()
+                        onOpenDrawer()
+                    },
+                    modifier = Modifier
+                        .size(38.dp)
+                        .springPressScale()
                 ) {
                     Icon(
                         imageVector = Icons.Default.Menu,
@@ -421,20 +491,10 @@ private fun GuruSobatTopHeader(
                     )
                 }
                 Spacer(modifier = Modifier.width(4.dp))
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(GuruSobatColors.BiruIndigo)
-                ) {
-                    Icon(
-                        Icons.Default.Architecture,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
+                TutorAvatarStateMachine(
+                    state = tutorAvatarState,
+                    size = 34.dp
+                )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = strings.appName,
@@ -453,8 +513,12 @@ private fun GuruSobatTopHeader(
                     modifier = Modifier
                         .padding(end = 4.dp)
                         .size(36.dp)
+                        .springPressScale()
                         .clip(CircleShape)
-                        .clickable { onStartNewSession() }
+                        .clickable {
+                            haptics.confirmTap()
+                            onStartNewSession()
+                        }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(

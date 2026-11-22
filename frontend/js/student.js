@@ -26,6 +26,11 @@ const StudentApp = {
   pendingImagePreviewUrl: null,
   currentSocraticStage: 1,
 
+  // Web Speech API ASR state
+  speechRecognition: null,
+  isListening: false,
+  voiceBaseInput: '',
+
   async init() {
     // 1. Initialize or restore session ID from localStorage
     const savedSession = localStorage.getItem('guru_sobat_session_id');
@@ -1458,6 +1463,12 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
       btnSend.addEventListener('click', () => this.sendMessage());
     }
 
+    // Voice Input (Web Speech API ASR)
+    const btnVoice = document.getElementById('btn-voice-input');
+    if (btnVoice) {
+      btnVoice.addEventListener('click', () => this.toggleVoiceRecognition());
+    }
+
     const input = document.getElementById('chat-input');
     if (input) {
       input.addEventListener('keydown', (e) => {
@@ -1877,6 +1888,78 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
     } catch (e) {
       if (loadingDiv.parentNode) streamInner.removeChild(loadingDiv);
       this.appendMessage('assistant', `⚠️ Gagal membaca gambar: ${e.message}`);
+    }
+  },
+
+  toggleVoiceRecognition() {
+    const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognitionCtor) {
+      if (typeof window.showToast === 'function') {
+        window.showToast('Browser ini belum mendukung dikte suara (Web Speech API).', 'warning');
+      }
+      return;
+    }
+
+    if (this.isListening && this.speechRecognition) {
+      this.speechRecognition.stop();
+      return;
+    }
+
+    const inputEl = document.getElementById('chat-input');
+    this.voiceBaseInput = inputEl ? inputEl.value.trim() : '';
+
+    const recognition = new SpeechRecognitionCtor();
+    recognition.lang = 'id-ID';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+
+    recognition.onstart = () => {
+      this.isListening = true;
+      this.updateVoiceButtonUI(true);
+    };
+
+    recognition.onresult = (event) => {
+      let transcript = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        transcript += event.results[i][0].transcript;
+      }
+      if (inputEl && transcript.trim()) {
+        inputEl.value = this.voiceBaseInput
+          ? `${this.voiceBaseInput} ${transcript.trim()}`
+          : transcript.trim();
+        inputEl.dispatchEvent(new Event('input'));
+      }
+    };
+
+    recognition.onerror = (event) => {
+      this.isListening = false;
+      this.updateVoiceButtonUI(false);
+      if (event.error !== 'aborted' && event.error !== 'no-speech' && typeof window.showToast === 'function') {
+        window.showToast(`Gagal mengenali suara (${event.error}).`, 'error');
+      }
+    };
+
+    recognition.onend = () => {
+      this.isListening = false;
+      this.updateVoiceButtonUI(false);
+    };
+
+    this.speechRecognition = recognition;
+    recognition.start();
+  },
+
+  updateVoiceButtonUI(listening) {
+    const btn = document.getElementById('btn-voice-input');
+    const label = document.getElementById('voice-input-label');
+    if (!btn) return;
+    if (listening) {
+      btn.classList.add('bg-rose-100', 'text-rose-700', 'animate-pulse');
+      btn.classList.remove('text-slate-500');
+      if (label) label.textContent = 'Merekam...';
+    } else {
+      btn.classList.remove('bg-rose-100', 'text-rose-700', 'animate-pulse');
+      btn.classList.add('text-slate-500');
+      if (label) label.textContent = 'Suara';
     }
   }
 };

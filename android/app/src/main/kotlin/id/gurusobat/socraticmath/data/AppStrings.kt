@@ -48,6 +48,11 @@ data class AppStrings(
     val whiteboardDesc: String,
     val sendDesc: String,
     val speakDesc: String,
+    val stopSpeakDesc: String,
+    val micDesc: String,
+    val micStopDesc: String,
+    val listeningPlaceholder: String,
+    val micPermissionRequired: String,
 
     // Problem Bank Sheet
     val bankSoalTitle: String,
@@ -171,7 +176,15 @@ data class AppStrings(
     val seeAllHistory: String,
     val allHistoryTitle: String,
     val aiEngineLabel: String,
-    val languageLabel: String
+    val languageLabel: String,
+
+    // Motion, Micro-Interactions & Mastery
+    val thinkingLocalShimmer: String,
+    val thinkingCloudShimmer: String,
+    val listeningLiveBanner: String,
+    val masteryEarnedTitle: String,
+    val masteryCountLabel: String,
+    val streakLabel: String
 )
 
 val StringsId = AppStrings(
@@ -219,6 +232,11 @@ val StringsId = AppStrings(
     whiteboardDesc = "Papan Coretan Matematika",
     sendDesc = "Kirim",
     speakDesc = "Bacakan Suara",
+    stopSpeakDesc = "Hentikan Suara",
+    micDesc = "Dikte Suara (ASR)",
+    micStopDesc = "Hentikan Dikte",
+    listeningPlaceholder = "Mendengarkan suara Anda...",
+    micPermissionRequired = "Izin mikrofon diperlukan untuk dikte suara.",
 
     bankSoalTitle = "Bank Soal Kurikulum Merdeka (SIBI)",
     categories = mapOf(
@@ -342,7 +360,13 @@ val StringsId = AppStrings(
     seeAllHistory = "Lihat Semua Riwayat",
     allHistoryTitle = "Semua Riwayat Sesi",
     aiEngineLabel = "Mode AI",
-    languageLabel = "Bahasa"
+    languageLabel = "Bahasa",
+    thinkingLocalShimmer = "Menalar cepat di perangkat (Nano)...",
+    thinkingCloudShimmer = "Berpikir lebih dalam di Cloud...",
+    listeningLiveBanner = "Mendengarkan suaramu...",
+    masteryEarnedTitle = "Refleksi Tuntas! +1 Penguasaan",
+    masteryCountLabel = "Penguasaan",
+    streakLabel = "Beruntun"
 )
 
 val StringsEn = AppStrings(
@@ -390,6 +414,11 @@ val StringsEn = AppStrings(
     whiteboardDesc = "Math Scratchpad Whiteboard",
     sendDesc = "Send",
     speakDesc = "Read Aloud",
+    stopSpeakDesc = "Stop Speaking",
+    micDesc = "Voice Dictation (ASR)",
+    micStopDesc = "Stop Dictation",
+    listeningPlaceholder = "Listening to your voice...",
+    micPermissionRequired = "Microphone permission is required for voice dictation.",
 
     bankSoalTitle = "Kurikulum Merdeka Problem Bank (SIBI)",
     categories = mapOf(
@@ -513,7 +542,13 @@ val StringsEn = AppStrings(
     seeAllHistory = "See All History",
     allHistoryTitle = "All Chat History",
     aiEngineLabel = "AI Engine",
-    languageLabel = "Language"
+    languageLabel = "Language",
+    thinkingLocalShimmer = "Reasoning on-device (Nano)...",
+    thinkingCloudShimmer = "Thinking deeper in Cloud...",
+    listeningLiveBanner = "Listening to your voice...",
+    masteryEarnedTitle = "Reflection Mastered! +1 Mastery",
+    masteryCountLabel = "Mastery",
+    streakLabel = "Streak"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

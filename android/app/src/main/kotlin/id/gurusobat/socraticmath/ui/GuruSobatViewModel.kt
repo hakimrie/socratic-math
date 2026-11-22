@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.speech.tts.TextToSpeech
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -29,11 +28,14 @@ import id.gurusobat.socraticmath.data.MathTopic
 import id.gurusobat.socraticmath.data.ProblemCategory
 import id.gurusobat.socraticmath.data.ScaffoldingLevel
 import id.gurusobat.socraticmath.data.SocraticGuardrailEngine
+import id.gurusobat.socraticmath.data.SpeechEngineTier
 import id.gurusobat.socraticmath.data.TeacherAlert
 import id.gurusobat.socraticmath.data.TopicMisconceptionStat
 import id.gurusobat.socraticmath.data.UserProfile
 import id.gurusobat.socraticmath.data.UserRole
+import id.gurusobat.socraticmath.data.VoiceSpeechRepository
 import id.gurusobat.socraticmath.data.WhiteboardStroke
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -91,6 +93,49 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
     val sessionHistory = mutableStateListOf<SavedSession>()
     var isStreaming by mutableStateOf(false)
         private set
+    var activeStreamingSource by mutableStateOf<InferenceSourceType?>(null)
+        private set
+
+    // Earned Mastery & Micro-Celebration State
+    var masteryCount by mutableIntStateOf(0)
+        private set
+    var streakCount by mutableIntStateOf(0)
+        private set
+    var isCelebratingMastery by mutableStateOf(false)
+        private set
+    var celebrationEventId by mutableIntStateOf(0)
+        private set
+    var guardrailEventId by mutableIntStateOf(0)
+        private set
+
+    val isExpectedLocalInference: Boolean
+        get() = selectedHybridMode == HybridModeOption.PREFER_ON_DEVICE ||
+            selectedHybridMode == HybridModeOption.ONLY_ON_DEVICE
+
+    val tutorAvatarState: TutorAvatarState
+        get() = when {
+            isCelebratingMastery -> TutorAvatarState.CELEBRATING
+            isListening -> TutorAvatarState.LISTENING
+            isStreaming -> {
+                val src = activeStreamingSource
+                when (src) {
+                    InferenceSourceType.IN_CLOUD, InferenceSourceType.CLOUD_VISION -> TutorAvatarState.THINKING_CLOUD
+                    InferenceSourceType.ON_DEVICE, InferenceSourceType.LOCAL_SIMULATION, InferenceSourceType.GUARDRAIL -> TutorAvatarState.THINKING_LOCAL
+                    null -> if (isExpectedLocalInference) TutorAvatarState.THINKING_LOCAL else TutorAvatarState.THINKING_CLOUD
+                }
+            }
+            else -> TutorAvatarState.IDLE
+        }
+
+    private fun triggerMasteryCelebration() {
+        masteryCount++
+        celebrationEventId++
+        isCelebratingMastery = true
+        viewModelScope.launch {
+            delay(2400L)
+            isCelebratingMastery = false
+        }
+    }
 
     // Whiteboard Scratchpad state
     val whiteboardStrokes = mutableStateListOf<WhiteboardStroke>()
@@ -174,12 +219,29 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
     var connectionTestResult by mutableStateOf<HybridConnectionTestResult?>(null)
         private set
 
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    val voiceRepo = VoiceSpeechRepository(application.applicationContext)
+
+    var isListening by mutableStateOf(false)
+        private set
+    var asrPartialText by mutableStateOf("")
+        private set
+    var asrFinalText by mutableStateOf<String?>(null)
+        private set
+    var activeSpeechEngine by mutableStateOf<SpeechEngineTier?>(null)
+        private set
+    var isSpeaking by mutableStateOf(false)
+        private set
+    var speakingMessageId by mutableStateOf<String?>(null)
+        private set
+    var speechErrorMessage by mutableStateOf<String?>(null)
+        private set
 
     init {
         resetWithWelcomeMessage()
-        initTextToSpeech(application)
+        voiceRepo.initTts(appLanguage) { speaking ->
+            isSpeaking = speaking
+            if (!speaking) speakingMessageId = null
+        }
         viewModelScope.launch {
             val restored = authRepo.restoreSession()
             if (restored != null) {
@@ -295,49 +357,70 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private fun initTextToSpeech(app: Application) {
-        try {
-            tts = TextToSpeech(app.applicationContext) { status ->
-                if (status == TextToSpeech.SUCCESS) {
-                    applyTtsLocale(appLanguage)
-                }
-            }
-        } catch (_: Exception) {
-            ttsReady = false
-        }
-    }
-
-    private fun applyTtsLocale(lang: AppLanguage) {
-        val tag = if (lang == AppLanguage.EN) "en-US" else "id-ID"
-        val res = tts?.setLanguage(Locale.forLanguageTag(tag))
-        ttsReady = res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED
-    }
-
     fun toggleLanguage() {
         val next = if (appLanguage == AppLanguage.ID) AppLanguage.EN else AppLanguage.ID
         appLanguage = next
         hybridRepo.appLanguage = next
-        applyTtsLocale(next)
+        voiceRepo.updateLanguage(next)
         if (messages.size <= 1) {
             resetWithWelcomeMessage()
         }
     }
 
-    fun speakMessage(text: String) {
-        if (!ttsReady) return
-        val clean = text
-            .replace("×", " dikali ")
-            .replace("÷", " dibagi ")
-            .replace("−", " dikurang ")
-            .replace("²", " kuadrat ")
-            .replace("³", " pangkat tiga ")
-            .replace("√", " akar ")
-        tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "guru_sobat_tts")
+    fun startVoiceDictation() {
+        speechErrorMessage = null
+        asrPartialText = ""
+        asrFinalText = null
+        val preferOffline = selectedHybridMode == HybridModeOption.ONLY_ON_DEVICE ||
+            selectedHybridMode == HybridModeOption.PREFER_ON_DEVICE ||
+            currentUserProfile?.isOfflineGuest == true
+
+        voiceRepo.startListening(
+            scope = viewModelScope,
+            language = appLanguage,
+            preferOffline = preferOffline,
+            onEngineSelected = { tier -> activeSpeechEngine = tier },
+            onPartialResult = { partial -> asrPartialText = partial },
+            onFinalResult = { final ->
+                asrPartialText = ""
+                asrFinalText = final
+            },
+            onListeningChanged = { listening -> isListening = listening },
+            onError = { err -> speechErrorMessage = err }
+        )
+    }
+
+    fun stopVoiceDictation() {
+        voiceRepo.stopListening(viewModelScope)
+        isListening = false
+    }
+
+    fun consumeAsrFinalText(): String? {
+        val text = asrFinalText
+        asrFinalText = null
+        return text
+    }
+
+    fun clearSpeechError() {
+        speechErrorMessage = null
+    }
+
+    fun speakMessage(messageId: String, text: String) {
+        if (isSpeaking && speakingMessageId == messageId) {
+            voiceRepo.stopSpeaking()
+            isSpeaking = false
+            speakingMessageId = null
+            return
+        }
+        speakingMessageId = messageId
+        voiceRepo.speak(viewModelScope, text, appLanguage) { speaking ->
+            isSpeaking = speaking
+            if (!speaking) speakingMessageId = null
+        }
     }
 
     override fun onCleared() {
-        tts?.stop()
-        tts?.shutdown()
+        voiceRepo.release()
         super.onCleared()
     }
 
@@ -448,23 +531,32 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
             )
         )
         totalStudentTurns++
+        val previousStage = socraticStage
         socraticStage = ((socraticStage % 4) + 1)
+        val completedRefleksiCycle = previousStage == 4
 
         val assistantId = UUID.randomUUID().toString()
         val startMs = System.currentTimeMillis()
+        val initialExpectedSource = if (isExpectedLocalInference) {
+            InferenceSourceType.ON_DEVICE
+        } else {
+            InferenceSourceType.IN_CLOUD
+        }
         messages.add(
             ChatMessage(
                 id = assistantId,
                 isUser = false,
                 text = "",
+                sourceType = initialExpectedSource,
                 isStreaming = true
             )
         )
+        activeStreamingSource = initialExpectedSource
         isStreaming = true
 
         viewModelScope.launch {
             var accumulated = ""
-            var finalSource = InferenceSourceType.ON_DEVICE
+            var finalSource = initialExpectedSource
             try {
                 hybridRepo.streamSocraticChat(
                     scaffolding = activeScaffolding,
@@ -474,6 +566,7 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                 ).collect { (chunk, source) ->
                     accumulated += chunk
                     finalSource = source
+                    activeStreamingSource = source
                     val idx = messages.indexOfFirst { it.id == assistantId }
                     if (idx >= 0) {
                         messages[idx] = messages[idx].copy(
@@ -496,6 +589,8 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                 }
 
                 if (finalSource == InferenceSourceType.GUARDRAIL) {
+                    streakCount = 0
+                    guardrailEventId++
                     val newAlert = TeacherAlert(
                         id = UUID.randomUUID().toString(),
                         studentName = currentUserProfile?.displayName ?: "Siswa Merdeka (Android)",
@@ -510,6 +605,11 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                             authRepo.pushAlertToFirestore(profile, newAlert)
                         }
                     }
+                } else {
+                    streakCount++
+                    if (completedRefleksiCycle) {
+                        triggerMasteryCelebration()
+                    }
                 }
             } catch (e: Exception) {
                 val idx = messages.indexOfFirst { it.id == assistantId }
@@ -522,6 +622,7 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             } finally {
                 isStreaming = false
+                activeStreamingSource = null
             }
         }
     }
@@ -544,11 +645,12 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
             ChatMessage(
                 id = assistantId,
                 isUser = false,
-                text = "Memeriksa goresan rumus & langkah perhitunganmu...",
+                text = "",
                 isStreaming = true,
                 sourceType = InferenceSourceType.CLOUD_VISION
             )
         )
+        activeStreamingSource = InferenceSourceType.CLOUD_VISION
         isStreaming = true
 
         viewModelScope.launch {
@@ -570,6 +672,7 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             } finally {
                 isStreaming = false
+                activeStreamingSource = null
             }
         }
     }

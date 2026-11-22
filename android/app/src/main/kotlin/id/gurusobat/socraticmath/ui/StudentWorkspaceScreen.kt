@@ -1,9 +1,24 @@
 package id.gurusobat.socraticmath.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -12,6 +27,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,9 +74,13 @@ import androidx.compose.material.icons.filled.Grid4x4
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -95,6 +116,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -118,15 +140,59 @@ fun StudentWorkspaceScreen(
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
+    val haptics = rememberGuruSobatHaptics()
     var inputText by remember { mutableStateOf("") }
     var showMathPalette by remember { mutableStateOf(false) }
+    val inputInteractionSource = remember { MutableInteractionSource() }
+    val isComposerFocused by inputInteractionSource.collectIsFocusedAsState()
 
     val listState = rememberLazyListState()
 
-    // Auto-scroll when new messages arrive (only if more than initial welcome message)
-    LaunchedEffect(viewModel.messages.size, viewModel.messages.lastOrNull()?.text) {
+    // Tactile haptics paired with AI streaming start, mastery unlock, and guardrail nudge
+    LaunchedEffect(viewModel.isStreaming) {
+        if (viewModel.isStreaming) {
+            haptics.softTick()
+        }
+    }
+    LaunchedEffect(viewModel.celebrationEventId) {
+        if (viewModel.celebrationEventId > 0) {
+            haptics.doublePulse()
+        }
+    }
+    LaunchedEffect(viewModel.guardrailEventId) {
+        if (viewModel.guardrailEventId > 0) {
+            haptics.guardrailBuzz()
+        }
+    }
+
+    // Layout-stable auto-scroll: smooth animate on new bubble arrival, non-jerky pin during streaming
+    LaunchedEffect(viewModel.messages.size) {
         if (viewModel.messages.size > 1) {
-            listState.animateScrollToItem(viewModel.messages.size - 1)
+            listState.animateScrollToItem(viewModel.messages.lastIndex)
+        }
+    }
+    LaunchedEffect(viewModel.messages.lastOrNull()?.text) {
+        if (viewModel.messages.size > 1 && viewModel.isStreaming) {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            if (lastVisible >= viewModel.messages.lastIndex - 1) {
+                listState.scrollToItem(viewModel.messages.lastIndex)
+            }
+        }
+    }
+
+    // Append finalized ASR transcript to inputText
+    LaunchedEffect(viewModel.asrFinalText) {
+        val finalText = viewModel.consumeAsrFinalText()
+        if (!finalText.isNullOrBlank()) {
+            inputText = if (inputText.isBlank()) finalText else "$inputText $finalText"
+        }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.startVoiceDictation()
         }
     }
 
@@ -166,251 +232,442 @@ fun StudentWorkspaceScreen(
         }
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(GuruSobatColors.Surface)
     ) {
-        // 1. Stitch Connected 4-Step Inquiry Workflow Strip
-        SocraticConnectedStepper(activeStage = viewModel.socraticStage)
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 1. Stitch Connected 4-Step Inquiry Workflow Strip with animated transitions
+            SocraticConnectedStepper(
+                activeStage = viewModel.socraticStage,
+                masteryCount = viewModel.masteryCount,
+                streakCount = viewModel.streakCount
+            )
 
-        // 2. Scrollable Socratic Dialogue Stream
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            items(viewModel.messages, key = { it.id }) { msg ->
-                ChatBubbleItem(
-                    message = msg,
-                    onSpeak = { viewModel.speakMessage(msg.text) }
-                )
-            }
-        }
-
-        // 3. Stitch Sticky Bottom Composer Sheet (seamless surface, no bottom shadow)
-        Surface(
-            color = GuruSobatColors.Surface,
-            shadowElevation = 0.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+            // 2. Scrollable Socratic Dialogue Stream with spring-physics entry & layout stability
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
             ) {
-                // Row 1: Quick Inquiry Suggestions & Math Symbol Toggle
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                ) {
-                    // Math Symbol Keyboard Toggle
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (showMathPalette) GuruSobatColors.BiruIndigo else GuruSobatColors.SurfaceContainerHigh,
-                        modifier = Modifier.clickable { showMathPalette = !showMathPalette }
+                items(viewModel.messages, key = { it.id }) { msg ->
+                    val isLatestAi = !msg.isUser && msg.id == viewModel.messages.lastOrNull { !it.isUser }?.id
+                    val bubbleAvatarState = when {
+                        msg.isStreaming -> viewModel.tutorAvatarState
+                        isLatestAi && viewModel.isCelebratingMastery -> TutorAvatarState.CELEBRATING
+                        isLatestAi && viewModel.isListening -> TutorAvatarState.LISTENING
+                        else -> TutorAvatarState.IDLE
+                    }
+                    SpringChatBubbleEntrance(
+                        isUser = msg.isUser,
+                        modifier = Modifier.animateItem(
+                            placementSpec = spring(
+                                dampingRatio = 0.8f,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
                     ) {
-                        Text(
-                            text = if (showMathPalette) "⌨ fx" else "∑ fx",
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = if (showMathPalette) Color.White else GuruSobatColors.BiruIndigo,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        ChatBubbleItem(
+                            message = msg,
+                            avatarState = bubbleAvatarState,
+                            isExpectedLocal = viewModel.isExpectedLocalInference,
+                            isSpeaking = viewModel.isSpeaking && viewModel.speakingMessageId == msg.id,
+                            onSpeak = {
+                                haptics.softTick()
+                                viewModel.speakMessage(msg.id, msg.text)
+                            }
                         )
                     }
+                }
+            }
 
-                    strings.quickPrompts.forEachIndexed { idx, (label, prompt) ->
-                        val isFirst = idx == 0
-                        val isLast = idx == strings.quickPrompts.lastIndex
-                        val pillBg = when {
-                            isFirst -> GuruSobatColors.KunyitSoft
-                            isLast -> GuruSobatColors.MerahSoft
-                            else -> GuruSobatColors.SurfaceContainerHigh
-                        }
-                        val pillFg = when {
-                            isFirst -> GuruSobatColors.OnSecondaryFixed
-                            isLast -> Color(0xFF93000A)
-                            else -> GuruSobatColors.TintaSamudra
-                        }
+            // 3. Morphing Sticky Bottom Composer Sheet
+            Surface(
+                color = GuruSobatColors.Surface,
+                shadowElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    // Live Voice Listening Ribbon (animated)
+                    AnimatedVisibility(
+                        visible = viewModel.isListening,
+                        enter = expandVertically(spring(dampingRatio = 0.8f)) + fadeIn(tween(180)),
+                        exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+                    ) {
                         Surface(
-                            shape = RoundedCornerShape(50),
-                            color = pillBg,
-                            modifier = Modifier.clickable(enabled = !viewModel.isStreaming) {
-                                viewModel.sendStudentMessage(prompt)
-                            }
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFFDC2626).copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, Color(0xFFDC2626).copy(alpha = 0.25f)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = label,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = pillFg,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                TutorAvatarStateMachine(
+                                    state = TutorAvatarState.LISTENING,
+                                    size = 20.dp
+                                )
+                                Text(
+                                    text = viewModel.asrPartialText.ifBlank { strings.listeningLiveBanner },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFF991B1B),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
-                }
 
-                // Row 2: Stitch Math Symbol Assistant Palette (Collapsible)
-                if (showMathPalette) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = GuruSobatColors.SurfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth()
+                    // Row 1: Quick Inquiry Suggestions & Math Symbol Toggle
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        // Math Symbol Keyboard Toggle with animated color + spring press
+                        val mathToggleBg by animateColorAsState(
+                            targetValue = if (showMathPalette) GuruSobatColors.BiruIndigo else GuruSobatColors.SurfaceContainerHigh,
+                            animationSpec = tween(200),
+                            label = "mathToggleBg"
+                        )
+                        val mathToggleFg by animateColorAsState(
+                            targetValue = if (showMathPalette) Color.White else GuruSobatColors.BiruIndigo,
+                            animationSpec = tween(200),
+                            label = "mathToggleFg"
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = mathToggleBg,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(6.dp)
+                                .springPressScale()
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    haptics.softTick()
+                                    showMathPalette = !showMathPalette
+                                }
                         ) {
-                            val mathSymbols = listOf("+", "−", "×", "÷", "=", "x", "y", "²", "³", "√(", "π", "(", ")")
-                            mathSymbols.forEach { sym ->
-                                val isVar = sym == "x" || sym == "y"
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = Color.White,
-                                    shadowElevation = 1.dp,
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clickable { inputText += sym }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = sym,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            color = if (isVar) GuruSobatColors.KunyitNusantara else GuruSobatColors.BiruIndigo
-                                        )
+                            Text(
+                                text = if (showMathPalette) "⌨ fx" else "∑ fx",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = mathToggleFg,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+
+                        strings.quickPrompts.forEachIndexed { idx, (label, prompt) ->
+                            val isFirst = idx == 0
+                            val isLast = idx == strings.quickPrompts.lastIndex
+                            val pillBg = when {
+                                isFirst -> GuruSobatColors.KunyitSoft
+                                isLast -> GuruSobatColors.MerahSoft
+                                else -> GuruSobatColors.SurfaceContainerHigh
+                            }
+                            val pillFg = when {
+                                isFirst -> GuruSobatColors.OnSecondaryFixed
+                                isLast -> Color(0xFF93000A)
+                                else -> GuruSobatColors.TintaSamudra
+                            }
+                            val chipAlpha by animateFloatAsState(
+                                targetValue = if (viewModel.isStreaming) 0.55f else 1f,
+                                animationSpec = tween(200),
+                                label = "chipAlpha"
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = pillBg,
+                                modifier = Modifier
+                                    .graphicsLayer { alpha = chipAlpha }
+                                    .springPressScale(enabled = !viewModel.isStreaming)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable(enabled = !viewModel.isStreaming) {
+                                        haptics.confirmTap()
+                                        viewModel.sendStudentMessage(prompt)
+                                    }
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = pillFg,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Row 2: Stitch Math Symbol Assistant Palette (Smoothly Collapsible)
+                    AnimatedVisibility(
+                        visible = showMathPalette,
+                        enter = expandVertically(
+                            animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
+                        ) + fadeIn(tween(180)),
+                        exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = GuruSobatColors.SurfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(6.dp)
+                            ) {
+                                val mathSymbols = listOf("+", "−", "×", "÷", "=", "x", "y", "²", "³", "√(", "π", "(", ")")
+                                mathSymbols.forEach { sym ->
+                                    val isVar = sym == "x" || sym == "y"
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color.White,
+                                        shadowElevation = 1.dp,
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .springPressScale(pressedScale = 0.88f)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable {
+                                                haptics.softTick()
+                                                inputText += sym
+                                            }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = sym,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp,
+                                                color = if (isVar) GuruSobatColors.KunyitNusantara else GuruSobatColors.BiruIndigo
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                // Row 3: Stitch Rounded-2xl Multimodal & Text Input Bar
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, GuruSobatColors.OutlineVariant.copy(alpha = 0.45f)),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    // Row 3: Morphing Multimodal & Text Input Bar
+                    val isExpandedComposer = isComposerFocused || inputText.contains('\n') || inputText.length > 36 || viewModel.isListening
+                    val composerCorner by animateDpAsState(
+                        targetValue = if (isExpandedComposer) 18.dp else 26.dp,
+                        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+                        label = "composerCorner"
+                    )
+                    val composerElevation by animateDpAsState(
+                        targetValue = if (isExpandedComposer) 4.dp else 1.5.dp,
+                        animationSpec = tween(220),
+                        label = "composerElevation"
+                    )
+                    val composerBorderColor by animateColorAsState(
+                        targetValue = when {
+                            viewModel.isListening -> Color(0xFFDC2626).copy(alpha = 0.55f)
+                            isComposerFocused -> GuruSobatColors.BiruIndigo.copy(alpha = 0.55f)
+                            else -> GuruSobatColors.OutlineVariant.copy(alpha = 0.45f)
+                        },
+                        animationSpec = tween(220),
+                        label = "composerBorderColor"
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(composerCorner),
+                        color = Color.White,
+                        border = BorderStroke(if (isExpandedComposer) 1.4.dp else 1.dp, composerBorderColor),
+                        shadowElevation = composerElevation,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .animateContentSize(
+                                animationSpec = spring(
+                                    dampingRatio = 0.8f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
                     ) {
-                        // Scratchpad Tab Shortcut Button
-                        IconButton(
-                            onClick = { viewModel.activeTab = WorkspaceTab.SCRATCHPAD },
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
                         ) {
-                            Icon(
-                                Icons.Default.Draw,
-                                contentDescription = strings.whiteboardDesc,
-                                tint = GuruSobatColors.BiruIndigo,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        // Camera Capture Button
-                        IconButton(
-                            onClick = { cameraLauncher.launch(null) },
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                        ) {
-                            Icon(
-                                Icons.Default.CameraAlt,
-                                contentDescription = strings.cameraDesc,
-                                tint = GuruSobatColors.BiruIndigo,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        // Gallery Picker Button
-                        IconButton(
-                            onClick = {
-                                galleryLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            // Scratchpad Tab Shortcut Button
+                            IconButton(
+                                onClick = {
+                                    haptics.softTick()
+                                    viewModel.activeTab = WorkspaceTab.SCRATCHPAD
+                                },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .springPressScale()
+                                    .clip(RoundedCornerShape(12.dp))
+                            ) {
+                                Icon(
+                                    Icons.Default.Draw,
+                                    contentDescription = strings.whiteboardDesc,
+                                    tint = GuruSobatColors.BiruIndigo,
+                                    modifier = Modifier.size(20.dp)
                                 )
-                            },
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                        ) {
-                            Icon(
-                                Icons.Default.Image,
-                                contentDescription = strings.galleryDesc,
-                                tint = GuruSobatColors.SlateMuted,
-                                modifier = Modifier.size(20.dp)
+                            }
+
+                            // Camera Capture Button
+                            IconButton(
+                                onClick = {
+                                    haptics.softTick()
+                                    cameraLauncher.launch(null)
+                                },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .springPressScale()
+                                    .clip(RoundedCornerShape(12.dp))
+                            ) {
+                                Icon(
+                                    Icons.Default.CameraAlt,
+                                    contentDescription = strings.cameraDesc,
+                                    tint = GuruSobatColors.BiruIndigo,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            // Gallery Picker Button
+                            IconButton(
+                                onClick = {
+                                    haptics.softTick()
+                                    galleryLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .springPressScale()
+                                    .clip(RoundedCornerShape(12.dp))
+                            ) {
+                                Icon(
+                                    Icons.Default.Image,
+                                    contentDescription = strings.galleryDesc,
+                                    tint = GuruSobatColors.SlateMuted,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            // Text Input
+                            val displayedInput = if (viewModel.isListening && viewModel.asrPartialText.isNotBlank()) {
+                                if (inputText.isBlank()) viewModel.asrPartialText
+                                else "$inputText ${viewModel.asrPartialText}"
+                            } else {
+                                inputText
+                            }
+
+                            OutlinedTextField(
+                                value = displayedInput,
+                                onValueChange = {
+                                    if (!viewModel.isListening) {
+                                        inputText = it
+                                    }
+                                },
+                                interactionSource = inputInteractionSource,
+                                placeholder = {
+                                    Text(
+                                        if (viewModel.isListening) strings.listeningPlaceholder else strings.inputPlaceholder,
+                                        fontSize = 13.sp,
+                                        color = if (viewModel.isListening) GuruSobatColors.BiruIndigo else GuruSobatColors.Outline
+                                    )
+                                },
+                                maxLines = 4,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color.Transparent,
+                                    unfocusedBorderColor = Color.Transparent,
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent
+                                ),
+                                modifier = Modifier.weight(1f)
                             )
-                        }
 
-                        // Text Input
-                        OutlinedTextField(
-                            value = inputText,
-                            onValueChange = { inputText = it },
-                            placeholder = {
-                                Text(
-                                    strings.inputPlaceholder,
-                                    fontSize = 13.sp,
-                                    color = GuruSobatColors.Outline
-                                )
-                            },
-                            maxLines = 3,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color.Transparent,
-                                unfocusedBorderColor = Color.Transparent,
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        // Stitch Upward-Arrow Rounded-XL Send Button
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (inputText.isNotBlank() && !viewModel.isStreaming)
-                                        GuruSobatColors.BiruIndigo
-                                    else
-                                        GuruSobatColors.BiruIndigo.copy(alpha = 0.45f)
-                                )
-                                .clickable(enabled = inputText.isNotBlank() && !viewModel.isStreaming) {
-                                    viewModel.sendStudentMessage(inputText)
-                                    inputText = ""
+                            // Morph-to-Waveform On-Device ASR Microphone Button
+                            MorphingVoiceButton(
+                                isListening = viewModel.isListening,
+                                enabled = !viewModel.isStreaming,
+                                contentDescription = if (viewModel.isListening) strings.micStopDesc else strings.micDesc,
+                                onClick = {
+                                    haptics.confirmTap()
+                                    if (viewModel.isListening) {
+                                        viewModel.stopVoiceDictation()
+                                    } else {
+                                        val hasMicPerm = ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.RECORD_AUDIO
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (hasMicPerm) {
+                                            viewModel.startVoiceDictation()
+                                        } else {
+                                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        }
+                                    }
                                 }
-                        ) {
-                            Icon(
-                                Icons.Default.ArrowUpward,
-                                contentDescription = strings.sendDesc,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
                             )
+
+                            // Spring-Animated Upward-Arrow Send Button
+                            val canSend = inputText.isNotBlank() && !viewModel.isStreaming
+                            val sendBg by animateColorAsState(
+                                targetValue = if (canSend) GuruSobatColors.BiruIndigo else GuruSobatColors.BiruIndigo.copy(alpha = 0.40f),
+                                animationSpec = tween(200),
+                                label = "sendBg"
+                            )
+                            val sendScale by animateFloatAsState(
+                                targetValue = if (canSend) 1.0f else 0.92f,
+                                animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+                                label = "sendScale"
+                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .graphicsLayer {
+                                        scaleX = sendScale
+                                        scaleY = sendScale
+                                    }
+                                    .springPressScale(enabled = canSend)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(sendBg)
+                                    .clickable(enabled = canSend) {
+                                        haptics.confirmTap()
+                                        viewModel.sendStudentMessage(inputText)
+                                        inputText = ""
+                                    }
+                            ) {
+                                Icon(
+                                    Icons.Default.ArrowUpward,
+                                    contentDescription = strings.sendDesc,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+
+        // Earned Mastery Confetti & Numeric Roll-Up Toast Overlay
+        MasteryCelebrationOverlay(
+            celebrationEventId = viewModel.celebrationEventId,
+            masteryCount = viewModel.masteryCount,
+            streakCount = viewModel.streakCount
+        )
     }
 
     // Problem Bank Bottom Sheet
@@ -496,7 +753,11 @@ fun StudentWorkspaceScreen(
 }
 
 @Composable
-private fun SocraticConnectedStepper(activeStage: Int) {
+private fun SocraticConnectedStepper(
+    activeStage: Int,
+    masteryCount: Int = 0,
+    streakCount: Int = 0
+) {
     val strings = LocalAppStrings.current
     Surface(
         color = GuruSobatColors.SurfaceContainerLow,
@@ -515,12 +776,36 @@ private fun SocraticConnectedStepper(activeStage: Int) {
                 val isCompleted = num < activeStage
                 val isCurrent = num == activeStage
 
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = when {
+                val pillBg by animateColorAsState(
+                    targetValue = when {
                         isCurrent -> GuruSobatColors.BiruIndigo
                         isCompleted -> GuruSobatColors.ZamrudSoft
                         else -> Color.Transparent
+                    },
+                    animationSpec = tween(260),
+                    label = "stageBg_$idx"
+                )
+                val pillTextColor by animateColorAsState(
+                    targetValue = when {
+                        isCurrent -> Color.White
+                        isCompleted -> GuruSobatColors.OnTertiaryFixed
+                        else -> GuruSobatColors.SlateMuted
+                    },
+                    animationSpec = tween(260),
+                    label = "stageFg_$idx"
+                )
+                val pillScale by animateFloatAsState(
+                    targetValue = if (isCurrent) 1.04f else 1f,
+                    animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
+                    label = "stageScale_$idx"
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = pillBg,
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = pillScale
+                        scaleY = pillScale
                     }
                 ) {
                     Row(
@@ -531,24 +816,53 @@ private fun SocraticConnectedStepper(activeStage: Int) {
                             text = if (isCompleted) "✓ $label" else label,
                             fontSize = 11.sp,
                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                            color = when {
-                                isCurrent -> Color.White
-                                isCompleted -> GuruSobatColors.OnTertiaryFixed
-                                else -> GuruSobatColors.SlateMuted
-                            }
+                            color = pillTextColor
                         )
                     }
                 }
 
                 if (idx < strings.stages.lastIndex) {
+                    val arrowTint by animateColorAsState(
+                        targetValue = if (isCompleted) GuruSobatColors.BiruIndigo else GuruSobatColors.OutlineVariant,
+                        animationSpec = tween(260),
+                        label = "stageArrow_$idx"
+                    )
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
-                        tint = if (isCompleted) GuruSobatColors.BiruIndigo else GuruSobatColors.OutlineVariant,
+                        tint = arrowTint,
                         modifier = Modifier
                             .padding(horizontal = 4.dp)
                             .size(11.dp)
                     )
+                }
+            }
+
+            if (masteryCount > 0 || streakCount >= 2) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = GuruSobatColors.KunyitSoft
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.LocalFireDepartment,
+                            contentDescription = null,
+                            tint = GuruSobatColors.KunyitNusantara,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = if (masteryCount > 0) "$masteryCount★" else "${streakCount}x",
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = GuruSobatColors.OnSecondaryFixed
+                        )
+                    }
                 }
             }
         }
@@ -558,6 +872,9 @@ private fun SocraticConnectedStepper(activeStage: Int) {
 @Composable
 private fun ChatBubbleItem(
     message: ChatMessage,
+    avatarState: TutorAvatarState,
+    isExpectedLocal: Boolean,
+    isSpeaking: Boolean,
     onSpeak: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -570,21 +887,11 @@ private fun ChatBubbleItem(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(GuruSobatColors.BiruIndigoContainer)
-            ) {
-                Icon(
-                    Icons.Default.Psychology,
-                    contentDescription = null,
-                    tint = Color(0xFF90A8FF),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            TutorAvatarStateMachine(
+                state = avatarState,
+                size = 34.dp,
+                modifier = Modifier.padding(top = 2.dp)
+            )
 
             Card(
                 shape = RoundedCornerShape(
@@ -595,11 +902,18 @@ private fun ChatBubbleItem(
                 ),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .animateContentSize(
+                        animationSpec = spring(
+                            dampingRatio = 0.85f,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    )
             ) {
                 Column {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        // Header Row: "Guru Sokratik" + Telemetry Pulse Badge
+                        // Header Row: "Guru Sokratik" + Live Animated Telemetry Pulse Badge
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -614,49 +928,42 @@ private fun ChatBubbleItem(
                                 color = GuruSobatColors.BiruIndigo
                             )
 
-                            val src = message.sourceType ?: InferenceSourceType.ON_DEVICE
-                            val isNano = src == InferenceSourceType.ON_DEVICE || src == InferenceSourceType.LOCAL_SIMULATION
-                            val badgeText = buildString {
-                                append(if (isNano) "Nano" else "Cloud")
-                                if (message.latencyMs != null) {
-                                    append(" • ${message.latencyMs}ms")
-                                }
+                            val src = message.sourceType ?: if (isExpectedLocal) {
+                                InferenceSourceType.ON_DEVICE
+                            } else {
+                                InferenceSourceType.IN_CLOUD
                             }
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (isNano) GuruSobatColors.ZamrudSoft.copy(alpha = 0.65f) else GuruSobatColors.SurfaceContainerHigh
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isNano) GuruSobatColors.ZamrudNano else GuruSobatColors.BiruIndigo)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = badgeText,
-                                        fontSize = 10.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isNano) GuruSobatColors.OnTertiaryFixed else GuruSobatColors.BiruIndigo
-                                    )
-                                }
-                            }
+                            AnimatedTelemetryBadge(
+                                sourceType = src,
+                                latencyMs = message.latencyMs,
+                                isStreaming = message.isStreaming
+                            )
                         }
 
-                        Text(
-                            text = if (message.isStreaming && message.text.isEmpty()) strings.streamingPlaceholder else message.text,
+                        val isLocalSource = when (message.sourceType) {
+                            InferenceSourceType.ON_DEVICE,
+                            InferenceSourceType.LOCAL_SIMULATION,
+                            InferenceSourceType.GUARDRAIL -> true
+                            InferenceSourceType.IN_CLOUD,
+                            InferenceSourceType.CLOUD_VISION -> false
+                            null -> isExpectedLocal
+                        }
+
+                        SmoothStreamingText(
+                            text = message.text,
+                            isStreaming = message.isStreaming,
+                            isLocalInference = isLocalSource,
                             style = MaterialTheme.typography.bodyMedium,
                             color = GuruSobatColors.TintaSamudra
                         )
                     }
 
                     // Stitch Bottom Footer Strip (Pedagogical Direction + TTS Speaker)
-                    if (!message.isStreaming) {
+                    AnimatedVisibility(
+                        visible = !message.isStreaming,
+                        enter = expandVertically(spring(dampingRatio = 0.85f)) + fadeIn(tween(220)),
+                        exit = shrinkVertically() + fadeOut(tween(120))
+                    ) {
                         Surface(
                             color = GuruSobatColors.SurfaceContainerLow,
                             modifier = Modifier.fillMaxWidth()
@@ -691,12 +998,14 @@ private fun ChatBubbleItem(
 
                                 IconButton(
                                     onClick = onSpeak,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .springPressScale()
                                 ) {
                                     Icon(
-                                        Icons.AutoMirrored.Filled.VolumeUp,
-                                        contentDescription = strings.speakDesc,
-                                        tint = GuruSobatColors.BiruIndigo,
+                                        imageVector = if (isSpeaking) Icons.Default.StopCircle else Icons.AutoMirrored.Filled.VolumeUp,
+                                        contentDescription = if (isSpeaking) strings.stopSpeakDesc else strings.speakDesc,
+                                        tint = if (isSpeaking) Color(0xFFDC2626) else GuruSobatColors.BiruIndigo,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
