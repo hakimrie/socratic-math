@@ -1,6 +1,7 @@
 package id.gurusobat.socraticmath.ui
 
 import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -16,8 +17,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import id.gurusobat.socraticmath.data.AppLanguage
 import id.gurusobat.socraticmath.data.AuthRepository
+import id.gurusobat.socraticmath.data.ChatHistoryRepository
 import id.gurusobat.socraticmath.data.ChatMessage
 import id.gurusobat.socraticmath.data.FirebaseHybridRepository
+import id.gurusobat.socraticmath.data.GoogleSignInOutcome
 import id.gurusobat.socraticmath.data.HybridConnectionTestResult
 import id.gurusobat.socraticmath.data.HybridModeOption
 import id.gurusobat.socraticmath.data.InferenceSourceType
@@ -25,6 +28,7 @@ import id.gurusobat.socraticmath.data.KurikulumFase
 import id.gurusobat.socraticmath.data.KurikulumRepository
 import id.gurusobat.socraticmath.data.MathProblem
 import id.gurusobat.socraticmath.data.MathTopic
+import id.gurusobat.socraticmath.data.PendingGoogleProfile
 import id.gurusobat.socraticmath.data.ProblemCategory
 import id.gurusobat.socraticmath.data.ScaffoldingLevel
 import id.gurusobat.socraticmath.data.SocraticGuardrailEngine
@@ -37,9 +41,6 @@ import id.gurusobat.socraticmath.data.VoiceSpeechRepository
 import id.gurusobat.socraticmath.data.WhiteboardStroke
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.UUID
 
 data class SavedSession(
@@ -49,7 +50,9 @@ data class SavedSession(
     val topicName: String,
     val timestampLabel: String,
     val messages: List<ChatMessage>,
-    val socraticStage: Int
+    val socraticStage: Int,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = createdAt
 )
 
 enum class WorkspaceTab(val title: String) {
@@ -63,8 +66,11 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
 
     val hybridRepo = FirebaseHybridRepository(application.applicationContext)
     val authRepo = AuthRepository(application.applicationContext, hybridRepo)
+    val chatHistoryRepo = ChatHistoryRepository(application.applicationContext, hybridRepo)
 
     var currentUserProfile by mutableStateOf<UserProfile?>(null)
+        private set
+    var pendingGoogleProfile by mutableStateOf<PendingGoogleProfile?>(null)
         private set
     var isRestoringSession by mutableStateOf(true)
         private set
@@ -91,6 +97,9 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
 
     val messages = mutableStateListOf<ChatMessage>()
     val sessionHistory = mutableStateListOf<SavedSession>()
+    var activeSessionId by mutableStateOf(UUID.randomUUID().toString())
+        private set
+    private var activeSessionCreatedAt: Long = System.currentTimeMillis()
     var isStreaming by mutableStateOf(false)
         private set
     var activeStreamingSource by mutableStateOf<InferenceSourceType?>(null)
@@ -246,6 +255,8 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
             val restored = authRepo.restoreSession()
             if (restored != null) {
                 applyAuthenticatedProfile(restored)
+            } else {
+                pendingGoogleProfile = authRepo.checkPendingGoogleProfile()
             }
             isRestoringSession = false
         }
@@ -323,11 +334,82 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun signOut() {
+    fun signInWithGoogle(activityContext: Context) {
+        if (isAuthLoading) return
+        isAuthLoading = true
+        authErrorMessage = null
+        viewModelScope.launch {
+            val res = authRepo.signInWithGoogle(activityContext)
+            res.onSuccess { outcome ->
+                when (outcome) {
+                    is GoogleSignInOutcome.SignedIn -> {
+                        pendingGoogleProfile = null
+                        applyAuthenticatedProfile(outcome.profile)
+                    }
+                    is GoogleSignInOutcome.NeedsProfileCompletion -> {
+                        pendingGoogleProfile = outcome.pending
+                    }
+                    GoogleSignInOutcome.Cancelled -> {
+                        // User dismissed the Google sheet — no error banner needed
+                    }
+                }
+            }.onFailure { err ->
+                authErrorMessage = err.localizedMessage ?: "Gagal masuk dengan Google."
+            }
+            isAuthLoading = false
+        }
+    }
+
+    fun completeGoogleProfile(
+        displayName: String,
+        role: UserRole,
+        classId: String,
+        schoolName: String,
+        faseCode: String
+    ) {
+        val pending = pendingGoogleProfile ?: return
+        if (isAuthLoading) return
+        isAuthLoading = true
+        authErrorMessage = null
+        viewModelScope.launch {
+            val res = authRepo.completeGoogleProfile(
+                pending = pending,
+                displayName = displayName,
+                role = role,
+                classId = classId,
+                schoolName = schoolName,
+                faseCode = faseCode
+            )
+            res.onSuccess { profile ->
+                pendingGoogleProfile = null
+                applyAuthenticatedProfile(profile)
+            }.onFailure { err ->
+                authErrorMessage = err.localizedMessage ?: "Gagal menyimpan profil."
+            }
+            isAuthLoading = false
+        }
+    }
+
+    fun cancelGoogleProfileCompletion() {
+        pendingGoogleProfile = null
+        authErrorMessage = null
         authRepo.signOut()
+        viewModelScope.launch {
+            authRepo.clearGoogleCredentialState()
+        }
+    }
+
+    fun signOut() {
+        persistActiveSessionToStorage(currentUserProfile)
+        authRepo.signOut()
+        viewModelScope.launch {
+            authRepo.clearGoogleCredentialState()
+        }
+        pendingGoogleProfile = null
         currentUserProfile = null
         authErrorMessage = null
         activeTab = WorkspaceTab.STUDENT
+        sessionHistory.clear()
         clearWhiteboard()
         resetWithWelcomeMessage()
     }
@@ -345,7 +427,10 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
             UserRole.STUDENT -> WorkspaceTab.STUDENT
             UserRole.TEACHER -> WorkspaceTab.TEACHER
         }
+        // Always open a fresh chat on app open / sign-in; previous chats load at the top of History
+        sessionHistory.clear()
         resetWithWelcomeMessage()
+        loadUserChatHistory(profile)
         if (profile.role == UserRole.TEACHER) {
             viewModelScope.launch {
                 val remoteAlerts = authRepo.fetchClassroomAlerts(profile.classId)
@@ -353,6 +438,22 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                     teacherAlerts.clear()
                     teacherAlerts.addAll(remoteAlerts)
                 }
+            }
+        }
+    }
+
+    private fun loadUserChatHistory(profile: UserProfile) {
+        viewModelScope.launch {
+            val localSessions = chatHistoryRepo.loadLocalSessions(profile.uid)
+            if (currentUserProfile?.uid != profile.uid) return@launch
+            sessionHistory.clear()
+            sessionHistory.addAll(localSessions.filter { it.id != activeSessionId })
+
+            if (profile.isFirebaseBacked && !profile.isOfflineGuest) {
+                val syncedSessions = chatHistoryRepo.syncWithFirestore(profile)
+                if (currentUserProfile?.uid != profile.uid) return@launch
+                sessionHistory.clear()
+                sessionHistory.addAll(syncedSessions.filter { it.id != activeSessionId })
             }
         }
     }
@@ -424,23 +525,40 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         super.onCleared()
     }
 
-    private fun archiveCurrentSessionIfNeeded() {
-        val firstUserMsg = messages.firstOrNull { it.isUser } ?: return
-        val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+    private fun buildActiveSavedSession(): SavedSession? {
+        val firstUserMsg = messages.firstOrNull { it.isUser } ?: return null
+        val now = System.currentTimeMillis()
         val rawTitle = firstUserMsg.text.lines().firstOrNull { it.isNotBlank() } ?: currentTopic.name
         val cleanTitle = if (rawTitle.length > 52) rawTitle.take(52) + "…" else rawTitle
-        sessionHistory.add(
-            0,
-            SavedSession(
-                id = UUID.randomUUID().toString(),
-                title = cleanTitle,
-                faseCode = currentFase.code,
-                topicName = currentTopic.name,
-                timestampLabel = timeFmt.format(Date()),
-                messages = messages.toList(),
-                socraticStage = socraticStage
-            )
+        return SavedSession(
+            id = activeSessionId,
+            title = cleanTitle,
+            faseCode = currentFase.code,
+            topicName = currentTopic.name,
+            timestampLabel = ChatHistoryRepository.formatTimestampLabel(now),
+            messages = messages.map { it.copy(isStreaming = false) },
+            socraticStage = socraticStage,
+            createdAt = activeSessionCreatedAt,
+            updatedAt = now
         )
+    }
+
+    private fun persistActiveSessionToStorage(profileOverride: UserProfile? = currentUserProfile) {
+        val profile = profileOverride ?: return
+        val snapshot = buildActiveSavedSession() ?: return
+        viewModelScope.launch {
+            chatHistoryRepo.upsertSession(profile, snapshot)
+        }
+    }
+
+    private fun archiveCurrentSessionIfNeeded() {
+        val snapshot = buildActiveSavedSession() ?: return
+        sessionHistory.removeAll { it.id == snapshot.id }
+        sessionHistory.add(0, snapshot)
+        val profile = currentUserProfile ?: return
+        viewModelScope.launch {
+            chatHistoryRepo.upsertSession(profile, snapshot)
+        }
     }
 
     fun startNewSession() {
@@ -456,9 +574,19 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         if (isStreaming) return
         archiveCurrentSessionIfNeeded()
         sessionHistory.removeAll { it.id == session.id }
+        activeSessionId = session.id
+        activeSessionCreatedAt = session.createdAt
         messages.clear()
         messages.addAll(session.messages)
         socraticStage = session.socraticStage
+        KurikulumRepository.fases.firstOrNull {
+            it.code.equals(session.faseCode, ignoreCase = true)
+        }?.let { matchedFase ->
+            currentFase = matchedFase
+            currentTopic = matchedFase.topics.firstOrNull {
+                it.name.equals(session.topicName, ignoreCase = true)
+            } ?: matchedFase.topics.first()
+        }
         activeTab = WorkspaceTab.STUDENT
     }
 
@@ -475,8 +603,14 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         resetWithWelcomeMessage()
     }
 
-    fun startNewSessionWithProblem(problem: MathProblem) {
+    fun startNewSessionWithProblem(
+        problem: MathProblem,
+        fase: KurikulumFase? = null,
+        topic: MathTopic? = null
+    ) {
         archiveCurrentSessionIfNeeded()
+        if (fase != null) currentFase = fase
+        if (topic != null) currentTopic = topic
         totalSessions++
         clearWhiteboard()
         resetWithWelcomeMessage()
@@ -493,6 +627,8 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun resetWithWelcomeMessage() {
+        activeSessionId = UUID.randomUUID().toString()
+        activeSessionCreatedAt = System.currentTimeMillis()
         messages.clear()
         socraticStage = 1
         val welcomeText = if (appLanguage == AppLanguage.EN) {
@@ -530,6 +666,7 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                 text = text
             )
         )
+        persistActiveSessionToStorage()
         totalStudentTurns++
         val previousStage = socraticStage
         socraticStage = ((socraticStage % 4) + 1)
@@ -623,6 +760,7 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
             } finally {
                 isStreaming = false
                 activeStreamingSource = null
+                persistActiveSessionToStorage()
             }
         }
     }
@@ -638,6 +776,7 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                 attachmentLabel = label
             )
         )
+        persistActiveSessionToStorage()
         totalStudentTurns++
         val assistantId = UUID.randomUUID().toString()
         val startMs = System.currentTimeMillis()
@@ -673,6 +812,7 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
             } finally {
                 isStreaming = false
                 activeStreamingSource = null
+                persistActiveSessionToStorage()
             }
         }
     }

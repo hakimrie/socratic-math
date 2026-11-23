@@ -15,6 +15,7 @@ import com.google.firebase.appcheck.appCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import id.gurusobat.socraticmath.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -46,7 +47,14 @@ class FirebaseHybridRepository(private val context: Context) {
         set(value) = prefs.edit().putString("firebase_project_id", value.trim()).apply()
 
     var cloudModelName: String
-        get() = prefs.getString("cloud_model_name", "gemini-2.5-flash") ?: "gemini-2.5-flash"
+        get() {
+            val saved = prefs.getString("cloud_model_name", "gemini-3.8-flash") ?: "gemini-3.8-flash"
+            return when (saved) {
+                "gemini-2.5-flash" -> "gemini-3.8-flash"
+                "gemini-2.5-flash-lite" -> "gemini-3.5-flash-lite"
+                else -> saved
+            }
+        }
         set(value) = prefs.edit().putString("cloud_model_name", value.trim()).apply()
 
     var selectedMode: HybridModeOption
@@ -139,69 +147,59 @@ class FirebaseHybridRepository(private val context: Context) {
 
         // If ONLY_ON_DEVICE or PREFER_ON_DEVICE is chosen, Firebase AI Logic OnDeviceConfig can run
         // via Android AICore even before cloud fallback, or via configured FirebaseApp.
-        if (app != null || selectedMode == HybridModeOption.ONLY_ON_DEVICE) {
-            try {
-                val mode = mapInferenceMode(selectedMode)
-                val aiService = if (app != null) {
-                    Firebase.ai(app = app, backend = GenerativeBackend.googleAI())
-                } else {
-                    Firebase.ai(backend = GenerativeBackend.googleAI())
-                }
-
-                val model = aiService.generativeModel(
-                    modelName = cloudModelName,
-                    systemInstruction = content { text(systemInstructionText) },
-                    onDeviceConfig = OnDeviceConfig(mode = mode)
-                )
-
-                val chatHistory = historyMessages
-                    .filter { it.text.isNotBlank() && !it.isStreaming }
-                    .takeLast(8)
-                    .map { msg ->
-                        content(role = if (msg.isUser) "user" else "model") {
-                            text(msg.text)
-                        }
-                    }
-
-                val expectedSource = when (selectedMode) {
-                    HybridModeOption.PREFER_ON_DEVICE,
-                    HybridModeOption.ONLY_ON_DEVICE -> InferenceSourceType.ON_DEVICE
-                    HybridModeOption.PREFER_IN_CLOUD,
-                    HybridModeOption.ONLY_IN_CLOUD -> InferenceSourceType.IN_CLOUD
-                }
-
-                val chat = model.startChat(history = chatHistory)
-                var hasEmitted = false
-                chat.sendMessageStream(userPrompt).collect { chunk ->
-                    val piece = chunk.text
-                    if (!piece.isNullOrEmpty()) {
-                        hasEmitted = true
-                        emit(piece to expectedSource)
-                    }
-                }
-                if (hasEmitted) return@flow
-            } catch (e: Exception) {
-                if (selectedMode == HybridModeOption.ONLY_ON_DEVICE || selectedMode == HybridModeOption.ONLY_IN_CLOUD) {
-                    throw e
-                }
-                // If PREFER_ON_DEVICE or PREFER_IN_CLOUD fails because Firebase project is not yet configured,
-                // gracefully fall back to the built-in Socratic pedagogical tutor so the app remains 100% usable.
-            }
+        if (app == null && selectedMode != HybridModeOption.ONLY_ON_DEVICE) {
+            throw IllegalStateException("Firebase belum terkonfigurasi.")
         }
 
-        // Pedagogical Socratic Fallback (Interactive Demo Mode when Firebase API key is not yet entered)
-        val fallbackReply = SocraticGuardrailEngine.generateLocalSocraticFallback(
-            userMessage = userPrompt,
-            scaffolding = scaffolding,
-            language = language
-        )
-        val words = fallbackReply.split(" ")
-        val chunkSize = 3
-        for (i in words.indices step chunkSize) {
-            val end = (i + chunkSize).coerceAtMost(words.size)
-            val slice = words.subList(i, end).joinToString(" ") + if (end < words.size) " " else ""
-            emit(slice to InferenceSourceType.LOCAL_SIMULATION)
-            delay(35)
+        var hasEmitted = false
+        try {
+            val mode = mapInferenceMode(selectedMode)
+            val aiService = if (app != null) {
+                Firebase.ai(app = app, backend = GenerativeBackend.googleAI())
+            } else {
+                Firebase.ai(backend = GenerativeBackend.googleAI())
+            }
+
+            val model = aiService.generativeModel(
+                modelName = cloudModelName,
+                systemInstruction = content { text(systemInstructionText) },
+                onDeviceConfig = OnDeviceConfig(mode = mode)
+            )
+
+            val chatHistory = historyMessages
+                .filter { it.text.isNotBlank() && !it.isStreaming }
+                .takeLast(8)
+                .map { msg ->
+                    content(role = if (msg.isUser) "user" else "model") {
+                        text(msg.text)
+                    }
+                }
+
+            val expectedSource = when (selectedMode) {
+                HybridModeOption.PREFER_ON_DEVICE,
+                HybridModeOption.ONLY_ON_DEVICE -> InferenceSourceType.ON_DEVICE
+                HybridModeOption.PREFER_IN_CLOUD,
+                HybridModeOption.ONLY_IN_CLOUD -> InferenceSourceType.IN_CLOUD
+            }
+
+            val chat = model.startChat(history = chatHistory)
+            chat.sendMessageStream(userPrompt).collect { chunk ->
+                val piece = chunk.text
+                if (!piece.isNullOrEmpty()) {
+                    hasEmitted = true
+                    emit(piece to expectedSource)
+                }
+            }
+            if (!hasEmitted) {
+                throw IllegalStateException("Model tidak mengembalikan respons.")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // If tokens were already streamed before the stream stopped/timed out, keep the
+            // partial model response cleanly; otherwise propagate the error to the UI.
+            if (hasEmitted) return@flow
+            throw e
         }
     }
 

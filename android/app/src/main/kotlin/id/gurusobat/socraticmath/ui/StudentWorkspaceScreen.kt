@@ -101,6 +101,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -109,6 +110,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -127,8 +129,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.gurusobat.socraticmath.data.ChatMessage
 import id.gurusobat.socraticmath.data.InferenceSourceType
+import id.gurusobat.socraticmath.data.KurikulumFase
 import id.gurusobat.socraticmath.data.KurikulumRepository
 import id.gurusobat.socraticmath.data.LocalAppStrings
+import id.gurusobat.socraticmath.data.MathProblem
+import id.gurusobat.socraticmath.data.MathTopic
 import id.gurusobat.socraticmath.data.ProblemCategory
 import id.gurusobat.socraticmath.data.WhiteboardStroke
 
@@ -146,8 +151,6 @@ fun StudentWorkspaceScreen(
     val inputInteractionSource = remember { MutableInteractionSource() }
     val isComposerFocused by inputInteractionSource.collectIsFocusedAsState()
 
-    val listState = rememberLazyListState()
-
     // Tactile haptics paired with AI streaming start, mastery unlock, and guardrail nudge
     LaunchedEffect(viewModel.isStreaming) {
         if (viewModel.isStreaming) {
@@ -162,21 +165,6 @@ fun StudentWorkspaceScreen(
     LaunchedEffect(viewModel.guardrailEventId) {
         if (viewModel.guardrailEventId > 0) {
             haptics.guardrailBuzz()
-        }
-    }
-
-    // Layout-stable auto-scroll: smooth animate on new bubble arrival, non-jerky pin during streaming
-    LaunchedEffect(viewModel.messages.size) {
-        if (viewModel.messages.size > 1) {
-            listState.animateScrollToItem(viewModel.messages.lastIndex)
-        }
-    }
-    LaunchedEffect(viewModel.messages.lastOrNull()?.text) {
-        if (viewModel.messages.size > 1 && viewModel.isStreaming) {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            if (lastVisible >= viewModel.messages.lastIndex - 1) {
-                listState.scrollToItem(viewModel.messages.lastIndex)
-            }
         }
     }
 
@@ -245,42 +233,72 @@ fun StudentWorkspaceScreen(
                 streakCount = viewModel.streakCount
             )
 
-            // 2. Scrollable Socratic Dialogue Stream with spring-physics entry & layout stability
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            // 2. Scrollable Socratic Dialogue Stream keyed per session so switching history chats
+            //    completely disposes previous LazyColumn item layers without overlap/ghosting
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .clipToBounds()
             ) {
-                items(viewModel.messages, key = { it.id }) { msg ->
-                    val isLatestAi = !msg.isUser && msg.id == viewModel.messages.lastOrNull { !it.isUser }?.id
-                    val bubbleAvatarState = when {
-                        msg.isStreaming -> viewModel.tutorAvatarState
-                        isLatestAi && viewModel.isCelebratingMastery -> TutorAvatarState.CELEBRATING
-                        isLatestAi && viewModel.isListening -> TutorAvatarState.LISTENING
-                        else -> TutorAvatarState.IDLE
+                key(viewModel.activeSessionId) {
+                    val listState = rememberLazyListState(
+                        initialFirstVisibleItemIndex = viewModel.messages.lastIndex.coerceAtLeast(0)
+                    )
+                    var previousMessageCount by remember { mutableIntStateOf(viewModel.messages.size) }
+
+                    LaunchedEffect(viewModel.messages.size) {
+                        if (viewModel.messages.size > previousMessageCount && viewModel.messages.size > 1) {
+                            listState.animateScrollToItem(viewModel.messages.lastIndex)
+                        }
+                        previousMessageCount = viewModel.messages.size
                     }
-                    SpringChatBubbleEntrance(
-                        isUser = msg.isUser,
-                        modifier = Modifier.animateItem(
-                            placementSpec = spring(
-                                dampingRatio = 0.8f,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                        )
-                    ) {
-                        ChatBubbleItem(
-                            message = msg,
-                            avatarState = bubbleAvatarState,
-                            isExpectedLocal = viewModel.isExpectedLocalInference,
-                            isSpeaking = viewModel.isSpeaking && viewModel.speakingMessageId == msg.id,
-                            onSpeak = {
-                                haptics.softTick()
-                                viewModel.speakMessage(msg.id, msg.text)
+                    LaunchedEffect(viewModel.messages.lastOrNull()?.text) {
+                        if (viewModel.messages.size > 1 && viewModel.isStreaming) {
+                            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                            if (lastVisible >= viewModel.messages.lastIndex - 1) {
+                                listState.scrollToItem(viewModel.messages.lastIndex)
                             }
-                        )
+                        }
+                    }
+
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(viewModel.messages, key = { it.id }) { msg ->
+                            val isLatestAi = !msg.isUser && msg.id == viewModel.messages.lastOrNull { !it.isUser }?.id
+                            val bubbleAvatarState = when {
+                                msg.isStreaming -> viewModel.tutorAvatarState
+                                isLatestAi && viewModel.isCelebratingMastery -> TutorAvatarState.CELEBRATING
+                                isLatestAi && viewModel.isListening -> TutorAvatarState.LISTENING
+                                else -> TutorAvatarState.IDLE
+                            }
+                            SpringChatBubbleEntrance(
+                                isUser = msg.isUser,
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = null,
+                                    fadeOutSpec = null,
+                                    placementSpec = spring(
+                                        dampingRatio = 0.8f,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            ) {
+                                ChatBubbleItem(
+                                    message = msg,
+                                    avatarState = bubbleAvatarState,
+                                    isExpectedLocal = viewModel.isExpectedLocalInference,
+                                    isSpeaking = viewModel.isSpeaking && viewModel.speakingMessageId == msg.id,
+                                    onSpeak = {
+                                        haptics.softTick()
+                                        viewModel.speakMessage(msg.id, msg.text)
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -679,9 +697,9 @@ fun StudentWorkspaceScreen(
         ) {
             ProblemBankSheetContent(
                 viewModel = viewModel,
-                onSelectProblem = { problem ->
+                onSelectProblem = { problem, fase, topic ->
                     viewModel.showProblemBankSheet = false
-                    viewModel.startNewSessionWithProblem(problem)
+                    viewModel.startNewSessionWithProblem(problem, fase, topic)
                 }
             )
         }
@@ -744,7 +762,8 @@ fun StudentWorkspaceScreen(
                         onSelectSession = { saved ->
                             viewModel.showFullHistorySheet = false
                             viewModel.loadSavedSession(saved)
-                        }
+                        },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -1564,12 +1583,35 @@ fun InteractiveScratchpadScreen(
     }
 }
 
+private data class ProblemBankEntry(
+    val fase: KurikulumFase,
+    val topic: MathTopic,
+    val problem: MathProblem
+)
+
+private data class GradeProblemSection(
+    val fase: KurikulumFase,
+    val entries: List<ProblemBankEntry>
+)
+
 @Composable
 private fun ProblemBankSheetContent(
     viewModel: GuruSobatViewModel,
-    onSelectProblem: (id.gurusobat.socraticmath.data.MathProblem) -> Unit
+    onSelectProblem: (MathProblem, KurikulumFase, MathTopic) -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val groupedSections = remember(viewModel.activeCategory) {
+        KurikulumRepository.fases.mapNotNull { fase ->
+            val matchingEntries = fase.topics.flatMap { topic ->
+                topic.problems
+                    .filter { viewModel.activeCategory == ProblemCategory.ALL || it.category == viewModel.activeCategory }
+                    .map { prob -> ProblemBankEntry(fase = fase, topic = topic, problem = prob) }
+            }
+            if (matchingEntries.isNotEmpty()) GradeProblemSection(fase = fase, entries = matchingEntries) else null
+        }
+    }
+    val totalProblems = groupedSections.sumOf { it.entries.size }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1581,7 +1623,7 @@ private fun ProblemBankSheetContent(
             color = GuruSobatColors.TintaSamudra
         )
         Text(
-            text = "${viewModel.currentFase.code} (${viewModel.currentFase.grades}) • ${viewModel.currentTopic.name}",
+            text = "$totalProblems ${strings.bankSoalCountSuffix} • ${strings.bankSoalGradeSpan}",
             fontSize = 12.sp,
             color = GuruSobatColors.SlateMuted,
             modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
@@ -1604,78 +1646,129 @@ private fun ProblemBankSheetContent(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        val problems = viewModel.currentTopic.problems.filter {
-            viewModel.activeCategory == ProblemCategory.ALL || it.category == viewModel.activeCategory
-        }
-
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = 28.dp),
-            modifier = Modifier.height(380.dp)
+            modifier = Modifier.height(460.dp)
         ) {
-            items(problems) { prob ->
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = GuruSobatColors.SurfaceContainerLow),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelectProblem(prob) }
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+            groupedSections.forEachIndexed { sectionIndex, section ->
+                item(key = "grade_header_${section.fase.id}") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = if (sectionIndex == 0) 2.dp else 10.dp, bottom = 2.dp)
+                    ) {
                         Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                text = prob.title,
+                                text = "${section.fase.emoji} ${section.fase.grades}",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = GuruSobatColors.TintaSamudra,
-                                modifier = Modifier.weight(1f)
+                                fontSize = 13.sp,
+                                color = GuruSobatColors.TintaSamudra
                             )
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = when (prob.category) {
-                                    ProblemCategory.NUSANTARA -> GuruSobatColors.KunyitSoft
-                                    ProblemCategory.AKM -> GuruSobatColors.ZamrudSoft
-                                    else -> GuruSobatColors.SurfaceContainerHigh
-                                }
+                                color = GuruSobatColors.SurfaceContainerHigh
                             ) {
                                 Text(
-                                    text = prob.level,
+                                    text = section.fase.code,
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = GuruSobatColors.TintaSamudra,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = GuruSobatColors.SlateMuted,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
                         }
-
-                        if (!prob.culturalContext.isNullOrBlank()) {
-                            Text(
-                                text = "🏛️ ${prob.culturalContext}",
-                                fontSize = 11.sp,
-                                color = GuruSobatColors.KunyitNusantara,
-                                modifier = Modifier.padding(top = 6.dp)
-                            )
-                        }
-                        if (!prob.akmStimulus.isNullOrBlank()) {
-                            Text(
-                                text = prob.akmStimulus,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = GuruSobatColors.ZamrudNano,
-                                modifier = Modifier.padding(top = 6.dp)
-                            )
-                        }
-
                         Text(
-                            text = prob.question,
-                            fontSize = 13.sp,
-                            color = GuruSobatColors.TintaSamudra,
-                            modifier = Modifier.padding(top = 6.dp)
+                            text = "${section.entries.size} ${strings.bankSoalCountSuffix}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = GuruSobatColors.SlateMuted
                         )
+                    }
+                }
+
+                items(
+                    items = section.entries,
+                    key = { entry -> "${entry.fase.id}_${entry.topic.id}_${entry.problem.title}" }
+                ) { entry ->
+                    val prob = entry.problem
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = GuruSobatColors.SurfaceContainerLow),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelectProblem(prob, entry.fase, entry.topic) }
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = prob.title,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = GuruSobatColors.TintaSamudra,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = when (prob.category) {
+                                        ProblemCategory.NUSANTARA -> GuruSobatColors.KunyitSoft
+                                        ProblemCategory.AKM -> GuruSobatColors.ZamrudSoft
+                                        else -> GuruSobatColors.SurfaceContainerHigh
+                                    }
+                                ) {
+                                    Text(
+                                        text = prob.level,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = GuruSobatColors.TintaSamudra,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = entry.topic.name,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = GuruSobatColors.SlateMuted,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+
+                            if (!prob.culturalContext.isNullOrBlank()) {
+                                Text(
+                                    text = "🏛️ ${prob.culturalContext}",
+                                    fontSize = 11.sp,
+                                    color = GuruSobatColors.KunyitNusantara,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }
+                            if (!prob.akmStimulus.isNullOrBlank()) {
+                                Text(
+                                    text = prob.akmStimulus,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = GuruSobatColors.ZamrudNano,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }
+
+                            Text(
+                                text = prob.question,
+                                fontSize = 13.sp,
+                                color = GuruSobatColors.TintaSamudra,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1687,16 +1780,17 @@ private fun ProblemBankSheetContent(
 private fun SessionHistorySheetContent(
     viewModel: GuruSobatViewModel,
     onStartNewSession: () -> Unit,
-    onSelectSession: (SavedSession) -> Unit
+    onSelectSession: (SavedSession) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1705,7 +1799,10 @@ private fun SessionHistorySheetContent(
             Text(
                 text = strings.historySheetTitle,
                 style = MaterialTheme.typography.headlineSmall,
-                color = GuruSobatColors.TintaSamudra
+                color = GuruSobatColors.TintaSamudra,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
             Button(
                 onClick = onStartNewSession,
@@ -1749,7 +1846,9 @@ private fun SessionHistorySheetContent(
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 28.dp),
-                modifier = Modifier.height(340.dp)
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
             ) {
                 items(viewModel.sessionHistory, key = { it.id }) { session ->
                     Card(
@@ -1761,30 +1860,34 @@ private fun SessionHistorySheetContent(
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = GuruSobatColors.KunyitSoft
-                                ) {
-                                    Text(
-                                        text = "${session.faseCode} • ${session.topicName}",
-                                        fontSize = 10.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                        color = GuruSobatColors.OnSecondaryFixed,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
+                                Box(modifier = Modifier.weight(1f)) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = GuruSobatColors.KunyitSoft
+                                    ) {
+                                        Text(
+                                            text = "${session.faseCode} • ${session.topicName}",
+                                            fontSize = 10.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold,
+                                            color = GuruSobatColors.OnSecondaryFixed,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = session.timestampLabel,
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace,
-                                    color = GuruSobatColors.SlateMuted
+                                    color = GuruSobatColors.SlateMuted,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                             Text(
@@ -1792,7 +1895,9 @@ private fun SessionHistorySheetContent(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
                                 color = GuruSobatColors.TintaSamudra,
-                                modifier = Modifier.padding(top = 6.dp)
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 8.dp)
                             )
                         }
                     }

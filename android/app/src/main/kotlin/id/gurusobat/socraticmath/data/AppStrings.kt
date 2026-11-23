@@ -56,6 +56,8 @@ data class AppStrings(
 
     // Problem Bank Sheet
     val bankSoalTitle: String,
+    val bankSoalGradeSpan: String,
+    val bankSoalCountSuffix: String,
     val categories: Map<ProblemCategory, String>,
 
     // Interactive Scratchpad (Atelier Coretan)
@@ -184,7 +186,18 @@ data class AppStrings(
     val listeningLiveBanner: String,
     val masteryEarnedTitle: String,
     val masteryCountLabel: String,
-    val streakLabel: String
+    val streakLabel: String,
+
+    // Google Sign-In & First-Time Profile Completion
+    val authContinueWithGoogleBtn: String,
+    val authOrDivider: String,
+    val googleProfileCompleteTitle: String,
+    val googleProfileCompleteSubtitle: String,
+    val googleBelajarIdDetected: String,
+    val googleRoleHintTeacher: String,
+    val googleFaseLabel: String,
+    val googleCompleteSaveBtn: String,
+    val googleCompleteCancelBtn: String
 )
 
 val StringsId = AppStrings(
@@ -239,6 +252,8 @@ val StringsId = AppStrings(
     micPermissionRequired = "Izin mikrofon diperlukan untuk dikte suara.",
 
     bankSoalTitle = "Bank Soal Kurikulum Merdeka (SIBI)",
+    bankSoalGradeSpan = "Kelas 1 SD – 12 SMA",
+    bankSoalCountSuffix = "latihan",
     categories = mapOf(
         ProblemCategory.ALL to "Semua",
         ProblemCategory.REGULER to "Reguler",
@@ -312,7 +327,7 @@ val StringsId = AppStrings(
     pathwayAName = "On-Device Gemini Nano",
     pathwayADesc = "Eksekusi instan di NPU/RAM ponsel. 100% privasi lokal, nol kuota internet data, ideal untuk interaksi sokratik bertahap.",
     pathwayBTitle = "☁ Jalur B (Fallback)",
-    pathwayBName = "Cloud Gemini 2.5 Flash",
+    pathwayBName = "Cloud Gemini 3.8 Flash",
     pathwayBDesc = "Penalaran geometri multimodal kompleks, verifikasi teorema multidimensi, atau ketika memori ponsel penuh.",
     settingsModeSection = "Mode Strategi Inferensi",
     settingsModeSubtitle = "Sesuaikan kinerja model dengan kondisi gawai dan jaringan internet.",
@@ -366,7 +381,16 @@ val StringsId = AppStrings(
     listeningLiveBanner = "Mendengarkan suaramu...",
     masteryEarnedTitle = "Refleksi Tuntas! +1 Penguasaan",
     masteryCountLabel = "Penguasaan",
-    streakLabel = "Beruntun"
+    streakLabel = "Beruntun",
+    authContinueWithGoogleBtn = "Lanjutkan dengan Google (belajar.id)",
+    authOrDivider = "atau dengan email & kata sandi",
+    googleProfileCompleteTitle = "Lengkapi Profil Kurikulum",
+    googleProfileCompleteSubtitle = "Satu langkah terakhir untuk mengatur peran dan kelasmu agar sesuai dengan akses Siswa atau Guru.",
+    googleBelajarIdDetected = "Akun belajar.id terdeteksi",
+    googleRoleHintTeacher = "Domain guru terdeteksi — peran Guru dipilih otomatis.",
+    googleFaseLabel = "Fase Kurikulum Merdeka",
+    googleCompleteSaveBtn = "Simpan & Mulai Belajar",
+    googleCompleteCancelBtn = "Batal / Ganti Akun"
 )
 
 val StringsEn = AppStrings(
@@ -421,6 +445,8 @@ val StringsEn = AppStrings(
     micPermissionRequired = "Microphone permission is required for voice dictation.",
 
     bankSoalTitle = "Kurikulum Merdeka Problem Bank (SIBI)",
+    bankSoalGradeSpan = "Grades 1 – 12",
+    bankSoalCountSuffix = "problems",
     categories = mapOf(
         ProblemCategory.ALL to "All",
         ProblemCategory.REGULER to "Regular",
@@ -494,7 +520,7 @@ val StringsEn = AppStrings(
     pathwayAName = "On-Device Gemini Nano",
     pathwayADesc = "Instant execution on phone NPU/RAM. 100% local privacy, zero data quota, ideal for multi-turn Socratic scaffolding.",
     pathwayBTitle = "☁ Pathway B (Fallback)",
-    pathwayBName = "Cloud Gemini 2.5 Flash",
+    pathwayBName = "Cloud Gemini 3.8 Flash",
     pathwayBDesc = "Complex multimodal geometry reasoning, multi-step theorem verification, or when device memory is constrained.",
     settingsModeSection = "Inference Strategy Mode",
     settingsModeSubtitle = "Adapt model execution to device capability and network conditions.",
@@ -548,7 +574,16 @@ val StringsEn = AppStrings(
     listeningLiveBanner = "Listening to your voice...",
     masteryEarnedTitle = "Reflection Mastered! +1 Mastery",
     masteryCountLabel = "Mastery",
-    streakLabel = "Streak"
+    streakLabel = "Streak",
+    authContinueWithGoogleBtn = "Continue with Google (belajar.id)",
+    authOrDivider = "or with email & password",
+    googleProfileCompleteTitle = "Complete Your Profile",
+    googleProfileCompleteSubtitle = "One quick step to set your role and classroom so Guru-Sobat unlocks the right Student or Teacher workspace.",
+    googleBelajarIdDetected = "belajar.id account detected",
+    googleRoleHintTeacher = "Teacher domain detected — Teacher role pre-selected.",
+    googleFaseLabel = "Kurikulum Merdeka Phase",
+    googleCompleteSaveBtn = "Save & Start Learning",
+    googleCompleteCancelBtn = "Cancel / Switch Account"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
