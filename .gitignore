@@ -37,6 +37,10 @@ venv.bak/
 .env.*.local
 *.env
 !.env.example
+.firebaserc
+google-services.json
+android/app/google-services.json
+GoogleService-Info.plist
 
 # Database files & SQLite runtime storage
 *.db

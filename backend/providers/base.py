@@ -11,7 +11,7 @@ class BaseLLMProvider(ABC):
     @property
     @abstractmethod
     def model_name(self) -> str:
-        """Name of the underlying model (e.g. 'gemini-2.5-flash', 'gemma-2-2b-it')."""
+        """Name of the underlying model (e.g. 'gemini-3.8-flash', 'gemma-2-2b-it')."""
         pass
 
     @abstractmethod

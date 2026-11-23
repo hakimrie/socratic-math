@@ -6,7 +6,7 @@ from google.genai import types
 from backend.providers.base import BaseLLMProvider, BaseEmbeddingProvider
 
 class GeminiProvider(BaseLLMProvider, BaseEmbeddingProvider):
-    def __init__(self, api_key: str, model_name: str = "gemini-2.5-flash", embedding_model: str = "text-embedding-004"):
+    def __init__(self, api_key: str, model_name: str = "gemini-3.8-flash", embedding_model: str = "text-embedding-004"):
         self.api_key = api_key
         self._model_name = model_name
         self.embedding_model = embedding_model

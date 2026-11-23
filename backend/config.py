@@ -17,7 +17,7 @@ class Settings(BaseModel):
     
     # Gemini Frontier Config
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
-    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
     gemini_embedding_model: str = os.getenv("GEMINI_EMBEDDING_MODEL", "text-embedding-004")
     
     # Local SLM Config (Gemma / Sahabat-AI via Ollama / llama.cpp / OpenAI-compatible endpoint)

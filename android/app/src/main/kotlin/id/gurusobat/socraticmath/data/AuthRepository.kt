@@ -1,13 +1,23 @@
 package id.gurusobat.socraticmath.data
 
 import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.firestore
+import id.gurusobat.socraticmath.R
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
@@ -34,6 +44,25 @@ data class UserProfile(
 )
 
 /**
+ * Intermediate state after a first-time Google Sign-In before the user completes
+ * their Kurikulum Merdeka RBAC profile (role, classId, faseCode, schoolName).
+ */
+data class PendingGoogleProfile(
+    val uid: String,
+    val email: String,
+    val suggestedName: String,
+    val suggestedRole: UserRole,
+    val isBelajarIdAccount: Boolean,
+    val isFirebaseBacked: Boolean
+)
+
+sealed interface GoogleSignInOutcome {
+    data class SignedIn(val profile: UserProfile) : GoogleSignInOutcome
+    data class NeedsProfileCompletion(val pending: PendingGoogleProfile) : GoogleSignInOutcome
+    data object Cancelled : GoogleSignInOutcome
+}
+
+/**
  * Production Role-Based Authentication & Firestore Classroom Sync Repository.
  *
  * - When Firebase (`google-services.json` or manual Firebase config) is present,
@@ -56,6 +85,267 @@ class AuthRepository(
         if (!hybridRepo.hasFirebaseConfiguration()) return null
         val apps = FirebaseApp.getApps(context)
         return apps.firstOrNull()
+    }
+
+    private fun resolveGoogleWebClientId(): String? {
+        val defaultResId = context.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            context.packageName
+        )
+        if (defaultResId != 0) {
+            val value = runCatching { context.getString(defaultResId).trim() }.getOrNull()
+            if (!value.isNullOrBlank()) return value
+        }
+        val fallback = runCatching {
+            context.getString(R.string.google_web_client_id).trim()
+        }.getOrNull()
+        return fallback?.takeIf { it.isNotBlank() }
+    }
+
+    fun isBelajarIdEmail(email: String): Boolean {
+        return email.trim().lowercase().endsWith(".belajar.id") ||
+            email.trim().lowercase().endsWith("@belajar.id")
+    }
+
+    fun inferSuggestedRoleFromEmail(email: String): UserRole {
+        val lower = email.trim().lowercase()
+        return if (
+            lower.contains("@guru.") ||
+            lower.contains(".guru.") ||
+            lower.contains("@admin.belajar.id") ||
+            lower.startsWith("guru.") ||
+            lower.startsWith("teacher.")
+        ) {
+            UserRole.TEACHER
+        } else {
+            UserRole.STUDENT
+        }
+    }
+
+    /**
+     * Checks if an existing Firebase Auth session exists whose Firestore `/users/{uid}`
+     * profile hasn't been completed yet (e.g. app was closed during first-time Google onboarding).
+     */
+    suspend fun checkPendingGoogleProfile(): PendingGoogleProfile? {
+        val app = resolveConfiguredApp() ?: return null
+        val fbUser = getAuth(app).currentUser ?: return null
+        if (fbUser.isAnonymous) return null
+        return try {
+            val doc = getDb(app).collection("users").document(fbUser.uid).get().await()
+            if (!doc.exists() && loadCachedProfile() == null) {
+                val email = fbUser.email ?: ""
+                PendingGoogleProfile(
+                    uid = fbUser.uid,
+                    email = email,
+                    suggestedName = fbUser.displayName?.takeIf { it.isNotBlank() }
+                        ?: email.substringBefore("@").ifBlank { "Pengguna" },
+                    suggestedRole = inferSuggestedRoleFromEmail(email),
+                    isBelajarIdAccount = isBelajarIdEmail(email),
+                    isFirebaseBacked = true
+                )
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Signs in with Google via AndroidX Credential Manager and exchanges the ID token
+     * with Firebase Auth. Returns [GoogleSignInOutcome.NeedsProfileCompletion] when the
+     * user's Firestore RBAC profile does not exist yet.
+     */
+    suspend fun signInWithGoogle(activityContext: Context): Result<GoogleSignInOutcome> {
+        val webClientId = resolveGoogleWebClientId()
+            ?: return Result.failure(
+                IllegalStateException(
+                    "Google Sign-In membutuhkan Web Client ID (default_web_client_id dari google-services.json atau google_web_client_id di strings.xml)."
+                )
+            )
+
+        val app = resolveConfiguredApp()
+            ?: return Result.failure(
+                IllegalStateException(
+                    "Tambahkan google-services.json atau konfigurasi Firebase terlebih dahulu untuk menggunakan Google Sign-In."
+                )
+            )
+
+        return try {
+            val credentialManager = CredentialManager.create(activityContext)
+            val googleIdOption = GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(false)
+                .setServerClientId(webClientId)
+                .setAutoSelectEnabled(false)
+                .build()
+
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(googleIdOption)
+                .build()
+
+            val response = credentialManager.getCredential(
+                context = activityContext,
+                request = request
+            )
+
+            val credential = response.credential
+            if (credential !is CustomCredential ||
+                credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
+                return Result.failure(IllegalStateException("Tipe kredensial Google tidak dikenali."))
+            }
+
+            val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
+            val firebaseCred = GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
+            val authResult = getAuth(app).signInWithCredential(firebaseCred).await()
+            val fbUser = authResult.user
+                ?: return Result.failure(IllegalStateException("Autentikasi Google dengan Firebase gagal."))
+
+            val doc = getDb(app).collection("users").document(fbUser.uid).get().await()
+            if (doc.exists()) {
+                val profile = UserProfile(
+                    uid = fbUser.uid,
+                    displayName = doc.getString("displayName")
+                        ?: fbUser.displayName
+                        ?: googleIdTokenCredential.displayName
+                        ?: fbUser.email?.substringBefore("@")
+                        ?: "Pengguna",
+                    email = doc.getString("email") ?: fbUser.email ?: googleIdTokenCredential.id,
+                    role = UserRole.fromId(doc.getString("role")),
+                    classId = doc.getString("classId") ?: "SMP1-7B",
+                    schoolName = doc.getString("schoolName") ?: "Sekolah Indonesia",
+                    faseCode = doc.getString("faseCode") ?: "Fase D",
+                    isOfflineGuest = false,
+                    isFirebaseBacked = true
+                )
+                cacheProfileLocally(profile)
+                Result.success(GoogleSignInOutcome.SignedIn(profile))
+            } else {
+                val email = fbUser.email ?: googleIdTokenCredential.id
+                val suggestedName = fbUser.displayName?.takeIf { it.isNotBlank() }
+                    ?: googleIdTokenCredential.displayName?.takeIf { it.isNotBlank() }
+                    ?: email.substringBefore("@")
+                Result.success(
+                    GoogleSignInOutcome.NeedsProfileCompletion(
+                        PendingGoogleProfile(
+                            uid = fbUser.uid,
+                            email = email,
+                            suggestedName = suggestedName,
+                            suggestedRole = inferSuggestedRoleFromEmail(email),
+                            isBelajarIdAccount = isBelajarIdEmail(email),
+                            isFirebaseBacked = true
+                        )
+                    )
+                )
+            }
+        } catch (_: GetCredentialCancellationException) {
+            Result.success(GoogleSignInOutcome.Cancelled)
+        } catch (_: NoCredentialException) {
+            Result.failure(
+                IllegalStateException(
+                    "Tidak ada akun Google yang tersedia di perangkat ini. Masuk dengan Email/Kata Sandi atau Mode Offline 3T."
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Completes first-time Google Sign-In by writing the immutable RBAC user document
+     * (`/users/{uid}` and `/classrooms/{classId}` for teachers) to Firestore.
+     */
+    suspend fun completeGoogleProfile(
+        pending: PendingGoogleProfile,
+        displayName: String,
+        role: UserRole,
+        classId: String,
+        schoolName: String,
+        faseCode: String
+    ): Result<UserProfile> {
+        val cleanName = displayName.trim()
+        val cleanClass = classId.trim().uppercase().ifBlank { "SMP1-7B" }
+        val cleanSchool = schoolName.trim().ifBlank { "Sekolah Nusantara" }
+
+        if (cleanName.isBlank()) {
+            return Result.failure(IllegalArgumentException("Nama lengkap wajib diisi."))
+        }
+
+        val app = resolveConfiguredApp()
+        if (app != null && pending.isFirebaseBacked) {
+            return try {
+                val fbUser = getAuth(app).currentUser
+                if (fbUser != null && fbUser.displayName != cleanName) {
+                    runCatching {
+                        fbUser.updateProfile(
+                            UserProfileChangeRequest.Builder().setDisplayName(cleanName).build()
+                        ).await()
+                    }
+                }
+
+                val db = getDb(app)
+                val userMap = hashMapOf(
+                    "uid" to pending.uid,
+                    "displayName" to cleanName,
+                    "email" to pending.email,
+                    "role" to role.id,
+                    "classId" to cleanClass,
+                    "schoolName" to cleanSchool,
+                    "faseCode" to faseCode,
+                    "createdAt" to System.currentTimeMillis()
+                )
+                db.collection("users").document(pending.uid).set(userMap).await()
+
+                if (role == UserRole.TEACHER) {
+                    val classMap = hashMapOf(
+                        "classId" to cleanClass,
+                        "name" to "Kelas $cleanClass",
+                        "schoolName" to cleanSchool,
+                        "faseCode" to faseCode,
+                        "teacherId" to pending.uid,
+                        "createdAt" to System.currentTimeMillis()
+                    )
+                    db.collection("classrooms").document(cleanClass).set(classMap).await()
+                }
+
+                val profile = UserProfile(
+                    uid = pending.uid,
+                    displayName = cleanName,
+                    email = pending.email,
+                    role = role,
+                    classId = cleanClass,
+                    schoolName = cleanSchool,
+                    faseCode = faseCode,
+                    isOfflineGuest = false,
+                    isFirebaseBacked = true
+                )
+                cacheProfileLocally(profile)
+                Result.success(profile)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+        val profile = UserProfile(
+            uid = pending.uid,
+            displayName = cleanName,
+            email = pending.email,
+            role = role,
+            classId = cleanClass,
+            schoolName = cleanSchool,
+            faseCode = faseCode,
+            isOfflineGuest = false,
+            isFirebaseBacked = false
+        )
+        cacheProfileLocally(profile)
+        return Result.success(profile)
+    }
+
+    suspend fun clearGoogleCredentialState() {
+        runCatching {
+            CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+        }
     }
 
     suspend fun restoreSession(): UserProfile? {

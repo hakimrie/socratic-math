@@ -16,7 +16,7 @@ const STORAGE_KEY = "guru_sobat_firebase_hybrid_config";
 const DEFAULT_CONFIG = {
   firebaseConfig: null, // { apiKey, authDomain, projectId, appId, ... }
   inferenceMode: "prefer_on_device",
-  cloudModel: "gemini-2.5-flash",
+  cloudModel: "gemini-3.8-flash",
   appCheckSiteKey: "",
   enableAppCheckDebug: true
 };
@@ -282,7 +282,7 @@ const FirebaseHybridAI = {
       const mode = resolveInferenceMode(cfg.inferenceMode);
 
       const model = getGenerativeModel(ai, {
-        model: cfg.cloudModel || "gemini-2.5-flash",
+        model: cfg.cloudModel || "gemini-3.8-flash",
         mode,
         systemInstruction
       });
@@ -329,7 +329,7 @@ const FirebaseHybridAI = {
 
     // Vision tasks route to Cloud Gemini (with on-device fallback if configured)
     const model = getGenerativeModel(ai, {
-      model: cfg.cloudModel || "gemini-2.5-flash",
+      model: cfg.cloudModel || "gemini-3.8-flash",
       mode: InferenceMode.PREFER_IN_CLOUD,
       systemInstruction
     });
@@ -351,7 +351,7 @@ const FirebaseHybridAI = {
       const { ai, cfg } = ensureAI();
       const mode = resolveInferenceMode(cfg.inferenceMode);
       const model = getGenerativeModel(ai, {
-        model: cfg.cloudModel || "gemini-2.5-flash",
+        model: cfg.cloudModel || "gemini-3.8-flash",
         mode
       });
 
@@ -362,7 +362,7 @@ const FirebaseHybridAI = {
       return {
         success: true,
         inferenceSource: response?.inferenceSource || "UNKNOWN",
-        model: cfg.cloudModel || "gemini-2.5-flash",
+        model: cfg.cloudModel || "gemini-3.8-flash",
         mode: cfg.inferenceMode,
         latencyMs,
         text: response.text()

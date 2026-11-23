@@ -80,7 +80,7 @@ You can immediately test **Belajar Offline (Mode Siswa 3T)** without any Firebas
 
 #### 2. (Optional) Connect Live Firebase Auth, Firestore & AI Logic
 1. Create a project in the [Firebase Console](https://console.firebase.google.com/).
-2. Enable **Authentication → Sign-in method → Email/Password**.
+2. Enable **Authentication → Sign-in method → Email/Password** and **Google** (add your Android debug/release SHA-1 fingerprint and paste the Web Client ID into `google_web_client_id` in `android/app/src/main/res/values/strings.xml` if not using the Google Services Gradle plugin).
 3. Create a **Cloud Firestore** database.
 4. Register an Android app with package name `id.gurusobat.socraticmath`, download `google-services.json`, and place it at:
    ```text
@@ -117,7 +117,7 @@ LLM_PROVIDER=gemini
 
 # If using Google Gemini:
 GEMINI_API_KEY=AIzaSy...
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.8-flash
 
 # If using Local SLM (Ollama / llama.cpp):
 LOCAL_SLM_BASE_URL=http://127.0.0.1:11434/v1

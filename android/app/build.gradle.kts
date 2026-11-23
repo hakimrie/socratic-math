@@ -4,6 +4,10 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
 }
 
+if (file("google-services.json").exists()) {
+  apply(plugin = "com.google.gms.google-services")
+}
+
 android {
   namespace = "id.gurusobat.socraticmath"
   compileSdk = 36
@@ -98,4 +102,9 @@ dependencies {
   // ML Kit GenAI On-Device Speech Recognition & Text-to-Speech (AICore-backed, 0 MB APK impact)
   implementation("com.google.mlkit:genai-speech-recognition:1.0.0-alpha2")
   implementation("com.google.mlkit:genai-text-to-speech:1.0.0-alpha1")
+
+  // Google Sign-In via AndroidX Credential Manager
+  implementation("androidx.credentials:credentials:1.5.0")
+  implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+  implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 }

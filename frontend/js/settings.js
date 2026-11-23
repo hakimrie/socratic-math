@@ -23,7 +23,7 @@ const SettingsManager = {
       console.warn("Backend settings unavailable, using client-side defaults:", e);
     }
     if (!this.currentConfig) {
-      this.currentConfig = { llm_provider: 'firebase_hybrid', gemini_model: 'gemini-2.5-flash', local_slm_model: 'gemma-2-2b-it' };
+      this.currentConfig = { llm_provider: 'firebase_hybrid', gemini_model: 'gemini-3.8-flash', local_slm_model: 'gemma-2-2b-it' };
     }
     if (this.isFirebaseHybridActive()) {
       this.currentConfig.llm_provider = 'firebase_hybrid';
@@ -95,7 +95,7 @@ const SettingsManager = {
         jsonEl.value = JSON.stringify(fbCfg.firebaseConfig, null, 2);
       }
       if (modeEl) modeEl.value = fbCfg.inferenceMode || 'prefer_on_device';
-      if (modelEl) modelEl.value = fbCfg.cloudModel || 'gemini-2.5-flash';
+      if (modelEl) modelEl.value = fbCfg.cloudModel || 'gemini-3.8-flash';
       if (appCheckEl && fbCfg.appCheckSiteKey) appCheckEl.value = fbCfg.appCheckSiteKey;
     }
 
@@ -105,7 +105,7 @@ const SettingsManager = {
       keyInput.placeholder = cfg.has_gemini_key ? `Tersimpan: ${cfg.gemini_api_key_masked}` : "Masukkan API Key Gemini (AIzaSy...)";
     }
     const geminiModelSelect = document.getElementById('setting-gemini-model');
-    if (geminiModelSelect) geminiModelSelect.value = cfg.gemini_model || 'gemini-2.5-flash';
+    if (geminiModelSelect) geminiModelSelect.value = cfg.gemini_model || 'gemini-3.8-flash';
 
     // Local SLM inputs
     const localUrlInput = document.getElementById('setting-local-url');
@@ -120,11 +120,11 @@ const SettingsManager = {
     if (!badge || !this.currentConfig) return;
 
     if (this.isFirebaseHybridActive()) {
-      const fbCfg = window.FirebaseHybridAI ? window.FirebaseHybridAI.getConfig() : { inferenceMode: 'prefer_on_device', cloudModel: 'gemini-2.5-flash' };
+      const fbCfg = window.FirebaseHybridAI ? window.FirebaseHybridAI.getConfig() : { inferenceMode: 'prefer_on_device', cloudModel: 'gemini-3.8-flash' };
       badge.innerHTML = `
         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
         <span class="font-semibold text-slate-800 text-xs">Hybrid AI</span>
-        <span class="text-[10px] bg-emerald-100 text-emerald-900 px-1.5 py-0.5 rounded font-mono font-medium">Nano &harr; ${fbCfg.cloudModel || 'gemini-2.5-flash'}</span>
+        <span class="text-[10px] bg-emerald-100 text-emerald-900 px-1.5 py-0.5 rounded font-mono font-medium">Nano &harr; ${fbCfg.cloudModel || 'gemini-3.8-flash'}</span>
       `;
     } else if (this.currentConfig.llm_provider === 'gemini') {
       badge.innerHTML = `
