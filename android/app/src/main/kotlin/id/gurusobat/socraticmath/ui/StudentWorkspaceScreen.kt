@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +49,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -66,6 +68,7 @@ import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Edit
@@ -81,6 +84,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -97,6 +101,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -114,6 +119,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -122,8 +128,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -146,7 +155,7 @@ fun StudentWorkspaceScreen(
     val strings = LocalAppStrings.current
     val context = LocalContext.current
     val haptics = rememberGuruSobatHaptics()
-    var inputText by remember { mutableStateOf("") }
+    var inputFieldValue by remember { mutableStateOf(TextFieldValue("")) }
     var showMathPalette by remember { mutableStateOf(false) }
     val inputInteractionSource = remember { MutableInteractionSource() }
     val isComposerFocused by inputInteractionSource.collectIsFocusedAsState()
@@ -168,11 +177,16 @@ fun StudentWorkspaceScreen(
         }
     }
 
-    // Append finalized ASR transcript to inputText
+    // Append finalized ASR transcript to inputFieldValue
     LaunchedEffect(viewModel.asrFinalText) {
         val finalText = viewModel.consumeAsrFinalText()
         if (!finalText.isNullOrBlank()) {
-            inputText = if (inputText.isBlank()) finalText else "$inputText $finalText"
+            val currentText = inputFieldValue.text
+            val updated = if (currentText.isBlank()) finalText else "$currentText $finalText"
+            inputFieldValue = TextFieldValue(
+                text = updated,
+                selection = TextRange(updated.length)
+            )
         }
     }
 
@@ -192,9 +206,9 @@ fun StudentWorkspaceScreen(
             viewModel.sendBitmapToTutor(
                 bitmap = bitmap,
                 label = "Foto Kamera Soal Matematika",
-                prompt = inputText.ifBlank { "Bimbing saya memahami soal pada foto ini langkah demi langkah tanpa memberi jawaban akhir." }
+                prompt = inputFieldValue.text.ifBlank { "Bimbing saya memahami soal pada foto ini langkah demi langkah tanpa memberi jawaban akhir." }
             )
-            inputText = ""
+            inputFieldValue = TextFieldValue("")
         }
     }
 
@@ -210,9 +224,9 @@ fun StudentWorkspaceScreen(
                         viewModel.sendBitmapToTutor(
                             bitmap = bitmap,
                             label = "Gambar Galeri Soal",
-                            prompt = inputText.ifBlank { "Bimbing saya memahami langkah awal soal matematika pada gambar ini." }
+                            prompt = inputFieldValue.text.ifBlank { "Bimbing saya memahami langkah awal soal matematika pada gambar ini." }
                         )
-                        inputText = ""
+                        inputFieldValue = TextFieldValue("")
                     }
                 }
             } catch (_: Exception) {
@@ -461,7 +475,19 @@ fun StudentWorkspaceScreen(
                                             .clip(RoundedCornerShape(6.dp))
                                             .clickable {
                                                 haptics.softTick()
-                                                inputText += sym
+                                                val currentText = inputFieldValue.text
+                                                val selStart = inputFieldValue.selection.min.coerceIn(0, currentText.length)
+                                                val selEnd = inputFieldValue.selection.max.coerceIn(0, currentText.length)
+                                                val newText = buildString {
+                                                    append(currentText, 0, selStart)
+                                                    append(sym)
+                                                    append(currentText, selEnd, currentText.length)
+                                                }
+                                                val newCursor = selStart + sym.length
+                                                inputFieldValue = TextFieldValue(
+                                                    text = newText,
+                                                    selection = TextRange(newCursor)
+                                                )
                                             }
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
@@ -479,10 +505,10 @@ fun StudentWorkspaceScreen(
                         }
                     }
 
-                    // Row 3: Morphing Multimodal & Text Input Bar
-                    val isExpandedComposer = isComposerFocused || inputText.contains('\n') || inputText.length > 36 || viewModel.isListening
+                    // Row 3: Two-Tier Morphing Multimodal & Full-Width Text Input Bar
+                    val isExpandedComposer = isComposerFocused || inputFieldValue.text.contains('\n') || inputFieldValue.text.length > 36 || viewModel.isListening
                     val composerCorner by animateDpAsState(
-                        targetValue = if (isExpandedComposer) 18.dp else 26.dp,
+                        targetValue = if (isExpandedComposer) 18.dp else 22.dp,
                         animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
                         label = "composerCorner"
                     )
@@ -515,164 +541,200 @@ fun StudentWorkspaceScreen(
                                 )
                             )
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            // Scratchpad Tab Shortcut Button
-                            IconButton(
-                                onClick = {
-                                    haptics.softTick()
-                                    viewModel.activeTab = WorkspaceTab.SCRATCHPAD
-                                },
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .springPressScale()
-                                    .clip(RoundedCornerShape(12.dp))
-                            ) {
-                                Icon(
-                                    Icons.Default.Draw,
-                                    contentDescription = strings.whiteboardDesc,
-                                    tint = GuruSobatColors.BiruIndigo,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            // Camera Capture Button
-                            IconButton(
-                                onClick = {
-                                    haptics.softTick()
-                                    cameraLauncher.launch(null)
-                                },
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .springPressScale()
-                                    .clip(RoundedCornerShape(12.dp))
-                            ) {
-                                Icon(
-                                    Icons.Default.CameraAlt,
-                                    contentDescription = strings.cameraDesc,
-                                    tint = GuruSobatColors.BiruIndigo,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            // Gallery Picker Button
-                            IconButton(
-                                onClick = {
-                                    haptics.softTick()
-                                    galleryLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                },
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .springPressScale()
-                                    .clip(RoundedCornerShape(12.dp))
-                            ) {
-                                Icon(
-                                    Icons.Default.Image,
-                                    contentDescription = strings.galleryDesc,
-                                    tint = GuruSobatColors.SlateMuted,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            // Text Input
-                            val displayedInput = if (viewModel.isListening && viewModel.asrPartialText.isNotBlank()) {
-                                if (inputText.isBlank()) viewModel.asrPartialText
-                                else "$inputText ${viewModel.asrPartialText}"
+                            // Full-width Text Input
+                            val displayedFieldValue = if (viewModel.isListening && viewModel.asrPartialText.isNotBlank()) {
+                                val combined = if (inputFieldValue.text.isBlank()) viewModel.asrPartialText
+                                else "${inputFieldValue.text} ${viewModel.asrPartialText}"
+                                TextFieldValue(text = combined, selection = TextRange(combined.length))
                             } else {
-                                inputText
+                                inputFieldValue
                             }
 
-                            OutlinedTextField(
-                                value = displayedInput,
+                            BasicTextField(
+                                value = displayedFieldValue,
                                 onValueChange = {
                                     if (!viewModel.isListening) {
-                                        inputText = it
+                                        inputFieldValue = it
                                     }
                                 },
                                 interactionSource = inputInteractionSource,
-                                placeholder = {
-                                    Text(
-                                        if (viewModel.isListening) strings.listeningPlaceholder else strings.inputPlaceholder,
-                                        fontSize = 13.sp,
-                                        color = if (viewModel.isListening) GuruSobatColors.BiruIndigo else GuruSobatColors.Outline
-                                    )
-                                },
-                                maxLines = 4,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color.Transparent,
-                                    unfocusedBorderColor = Color.Transparent,
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent
+                                textStyle = TextStyle(
+                                    fontSize = 15.sp,
+                                    lineHeight = 21.sp,
+                                    color = GuruSobatColors.TintaSamudra
                                 ),
-                                modifier = Modifier.weight(1f)
+                                cursorBrush = SolidColor(GuruSobatColors.BiruIndigo),
+                                maxLines = 5,
+                                decorationBox = { innerTextField ->
+                                    Box(
+                                        contentAlignment = Alignment.CenterStart,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 28.dp)
+                                    ) {
+                                        if (displayedFieldValue.text.isEmpty()) {
+                                            Text(
+                                                text = if (viewModel.isListening) strings.listeningPlaceholder else strings.inputPlaceholder,
+                                                fontSize = 14.sp,
+                                                color = if (viewModel.isListening) GuruSobatColors.BiruIndigo else GuruSobatColors.Outline,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)
                             )
 
-                            // Morph-to-Waveform On-Device ASR Microphone Button
-                            MorphingVoiceButton(
-                                isListening = viewModel.isListening,
-                                enabled = !viewModel.isStreaming,
-                                contentDescription = if (viewModel.isListening) strings.micStopDesc else strings.micDesc,
-                                onClick = {
-                                    haptics.confirmTap()
-                                    if (viewModel.isListening) {
-                                        viewModel.stopVoiceDictation()
-                                    } else {
-                                        val hasMicPerm = ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.RECORD_AUDIO
-                                        ) == PackageManager.PERMISSION_GRANTED
-                                        if (hasMicPerm) {
-                                            viewModel.startVoiceDictation()
-                                        } else {
-                                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                        }
+                            // Bottom Action Toolbar: Compact Multimodal Tools (Left) + Voice & Send (Right)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp, top = 2.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    // Scratchpad Tab Shortcut Button
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .springPressScale()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(GuruSobatColors.SurfaceContainerLow.copy(alpha = 0.7f))
+                                            .clickable {
+                                                haptics.softTick()
+                                                viewModel.activeTab = WorkspaceTab.SCRATCHPAD
+                                            }
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Draw,
+                                            contentDescription = strings.whiteboardDesc,
+                                            tint = GuruSobatColors.BiruIndigo,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+
+                                    // Camera Capture Button
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .springPressScale()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(GuruSobatColors.SurfaceContainerLow.copy(alpha = 0.7f))
+                                            .clickable {
+                                                haptics.softTick()
+                                                cameraLauncher.launch(null)
+                                            }
+                                    ) {
+                                        Icon(
+                                            Icons.Default.CameraAlt,
+                                            contentDescription = strings.cameraDesc,
+                                            tint = GuruSobatColors.BiruIndigo,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+
+                                    // Gallery Picker Button
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .springPressScale()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(GuruSobatColors.SurfaceContainerLow.copy(alpha = 0.7f))
+                                            .clickable {
+                                                haptics.softTick()
+                                                galleryLauncher.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            }
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Image,
+                                            contentDescription = strings.galleryDesc,
+                                            tint = GuruSobatColors.SlateMuted,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
                                 }
-                            )
 
-                            // Spring-Animated Upward-Arrow Send Button
-                            val canSend = inputText.isNotBlank() && !viewModel.isStreaming
-                            val sendBg by animateColorAsState(
-                                targetValue = if (canSend) GuruSobatColors.BiruIndigo else GuruSobatColors.BiruIndigo.copy(alpha = 0.40f),
-                                animationSpec = tween(200),
-                                label = "sendBg"
-                            )
-                            val sendScale by animateFloatAsState(
-                                targetValue = if (canSend) 1.0f else 0.92f,
-                                animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
-                                label = "sendScale"
-                            )
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .graphicsLayer {
-                                        scaleX = sendScale
-                                        scaleY = sendScale
+                                Spacer(modifier = Modifier.weight(1f))
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    // Morph-to-Waveform On-Device ASR Microphone Button
+                                    MorphingVoiceButton(
+                                        isListening = viewModel.isListening,
+                                        enabled = !viewModel.isStreaming,
+                                        contentDescription = if (viewModel.isListening) strings.micStopDesc else strings.micDesc,
+                                        onClick = {
+                                            haptics.confirmTap()
+                                            if (viewModel.isListening) {
+                                                viewModel.stopVoiceDictation()
+                                            } else {
+                                                val hasMicPerm = ContextCompat.checkSelfPermission(
+                                                    context,
+                                                    Manifest.permission.RECORD_AUDIO
+                                                ) == PackageManager.PERMISSION_GRANTED
+                                                if (hasMicPerm) {
+                                                    viewModel.startVoiceDictation()
+                                                } else {
+                                                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                                }
+                                            }
+                                        }
+                                    )
+
+                                    // Spring-Animated Upward-Arrow Send Button
+                                    val canSend = inputFieldValue.text.isNotBlank() && !viewModel.isStreaming
+                                    val sendBg by animateColorAsState(
+                                        targetValue = if (canSend) GuruSobatColors.BiruIndigo else GuruSobatColors.BiruIndigo.copy(alpha = 0.40f),
+                                        animationSpec = tween(200),
+                                        label = "sendBg"
+                                    )
+                                    val sendScale by animateFloatAsState(
+                                        targetValue = if (canSend) 1.0f else 0.92f,
+                                        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+                                        label = "sendScale"
+                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .graphicsLayer {
+                                                scaleX = sendScale
+                                                scaleY = sendScale
+                                            }
+                                            .springPressScale(enabled = canSend)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(sendBg)
+                                            .clickable(enabled = canSend) {
+                                                haptics.confirmTap()
+                                                viewModel.sendStudentMessage(inputFieldValue.text)
+                                                inputFieldValue = TextFieldValue("")
+                                            }
+                                    ) {
+                                        Icon(
+                                            Icons.Default.ArrowUpward,
+                                            contentDescription = strings.sendDesc,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
-                                    .springPressScale(enabled = canSend)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(sendBg)
-                                    .clickable(enabled = canSend) {
-                                        haptics.confirmTap()
-                                        viewModel.sendStudentMessage(inputText)
-                                        inputText = ""
-                                    }
-                            ) {
-                                Icon(
-                                    Icons.Default.ArrowUpward,
-                                    contentDescription = strings.sendDesc,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                }
                             }
                         }
                     }
@@ -1784,13 +1846,16 @@ private fun SessionHistorySheetContent(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
+    var sessionPendingDelete by remember { mutableStateOf<SavedSession?>(null) }
+    var showDeleteAllDialog by remember { mutableStateOf(false) }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1804,6 +1869,26 @@ private fun SessionHistorySheetContent(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            if (viewModel.sessionHistory.isNotEmpty()) {
+                TextButton(
+                    onClick = { showDeleteAllDialog = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = null,
+                        tint = GuruSobatColors.MerahIntervensi,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = strings.deleteAllHistoryBtn,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = GuruSobatColors.MerahIntervensi
+                    )
+                }
+            }
             Button(
                 onClick = onStartNewSession,
                 shape = RoundedCornerShape(10.dp),
@@ -1860,7 +1945,7 @@ private fun SessionHistorySheetContent(
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -1889,6 +1974,17 @@ private fun SessionHistorySheetContent(
                                     maxLines = 1,
                                     softWrap = false
                                 )
+                                IconButton(
+                                    onClick = { sessionPendingDelete = session },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = strings.deleteSessionDesc,
+                                        tint = GuruSobatColors.SlateMuted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                             Text(
                                 text = session.title,
@@ -1904,5 +2000,85 @@ private fun SessionHistorySheetContent(
                 }
             }
         }
+    }
+
+    sessionPendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { sessionPendingDelete = null },
+            containerColor = GuruSobatColors.Surface,
+            title = {
+                Text(
+                    text = strings.deleteSessionDialogTitle,
+                    fontWeight = FontWeight.Bold,
+                    color = GuruSobatColors.TintaSamudra
+                )
+            },
+            text = {
+                Text(
+                    text = strings.deleteSessionDialogBody,
+                    color = GuruSobatColors.SlateMuted,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteSavedSession(target)
+                        sessionPendingDelete = null
+                    }
+                ) {
+                    Text(
+                        text = strings.confirmDeleteBtn,
+                        color = GuruSobatColors.MerahIntervensi,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { sessionPendingDelete = null }) {
+                    Text(text = strings.cancelBtn, color = GuruSobatColors.SlateMuted)
+                }
+            }
+        )
+    }
+
+    if (showDeleteAllDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAllDialog = false },
+            containerColor = GuruSobatColors.Surface,
+            title = {
+                Text(
+                    text = strings.deleteAllHistoryDialogTitle,
+                    fontWeight = FontWeight.Bold,
+                    color = GuruSobatColors.TintaSamudra
+                )
+            },
+            text = {
+                Text(
+                    text = strings.deleteAllHistoryDialogBody,
+                    color = GuruSobatColors.SlateMuted,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteAllChatHistory()
+                        showDeleteAllDialog = false
+                    }
+                ) {
+                    Text(
+                        text = strings.confirmDeleteBtn,
+                        color = GuruSobatColors.MerahIntervensi,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAllDialog = false }) {
+                    Text(text = strings.cancelBtn, color = GuruSobatColors.SlateMuted)
+                }
+            }
+        )
     }
 }

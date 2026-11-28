@@ -22,6 +22,9 @@ android {
   buildTypes {
     release {
       isMinifyEnabled = false
+      // Uses debug signing fallback when no custom release keystore is configured so
+      // `./gradlew assembleRelease` produces an installable APK for GitHub Releases / judges.
+      signingConfig = signingConfigs.getByName("debug")
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }
@@ -89,10 +92,11 @@ dependencies {
   // Material Icons Extended for rich educational UI
   implementation("androidx.compose.material:material-icons-extended")
 
-  // Firebase AI Logic, Auth, Firestore & Hybrid On-Device Inference (Gemini Nano + Cloud Fallback)
+  // Firebase AI Logic, Remote Config, Auth, Firestore & Hybrid On-Device Inference (Gemini Nano + Cloud Fallback)
   implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
   implementation("com.google.firebase:firebase-ai")
   implementation("com.google.firebase:firebase-ai-ondevice:16.0.0-beta07")
+  implementation("com.google.firebase:firebase-config")
   implementation("com.google.firebase:firebase-auth")
   implementation("com.google.firebase:firebase-firestore")
   implementation("com.google.firebase:firebase-appcheck-playintegrity")

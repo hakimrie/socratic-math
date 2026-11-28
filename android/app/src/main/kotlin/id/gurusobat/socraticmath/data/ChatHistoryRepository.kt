@@ -210,6 +210,36 @@ class ChatHistoryRepository(
         }
     }
 
+    suspend fun deleteAllSessions(profile: UserProfile) {
+        if (profile.uid.isBlank()) return
+        withContext(Dispatchers.IO) {
+            dbHelper.writableDatabase.delete(
+                TABLE_SESSIONS,
+                "$COL_UID = ?",
+                arrayOf(profile.uid)
+            )
+        }
+        if (canSyncToFirestore(profile)) {
+            val app = resolveConfiguredApp() ?: return
+            try {
+                val db = getDb(app)
+                val snap = db
+                    .collection("users")
+                    .document(profile.uid)
+                    .collection("sessions")
+                    .get()
+                    .await()
+                val docs = snap.documents
+                for (chunk in docs.chunked(400)) {
+                    val batch = db.batch()
+                    chunk.forEach { doc -> batch.delete(doc.reference) }
+                    batch.commit().await()
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     private fun upsertLocalSession(uid: String, session: SavedSession) {
         val db = dbHelper.writableDatabase
         val values = ContentValues().apply {

@@ -85,6 +85,72 @@ object SocraticGuardrailEngine {
         return GuardrailEvalResult(isBlocked = false)
     }
 
+    private val nonReasoningPhrases = setOf(
+        "?", "??", "idk", "i don't know", "i dont know", "not sure", "help", "clue", "hint",
+        "ga tau", "gak tau", "nggak tau", "tidak tahu", "kurang tahu", "bingung", "bantu", "lupa"
+    )
+
+    private val mathAttemptRegex = Regex(
+        "(\\d+|[+\\-*/×÷=^√]|\\b(karena|pindah|ruas|kurang|tambah|bagi|kali|rumus|persamaan|variabel|diketahui|ditanya|misal|jadi|hasil|cek|substitusi|because|subtract|add|divide|multiply|equation|variable|given|find|therefore|check|step)\\b)",
+        RegexOption.IGNORE_CASE
+    )
+
+    /**
+     * Advances the 4-stage Socratic stepper (1: Pahami -> 2: Rancang -> 3: Hitung -> 4: Refleksi)
+     * only when the student demonstrates mathematical engagement rather than typing "idk" or asking for a clue.
+     */
+    fun shouldAdvanceSocraticStage(currentStage: Int, userMessage: String): Boolean {
+        val clean = userMessage.trim().lowercase()
+        if (clean.length < 2 || clean in nonReasoningPhrases) return false
+        if (clean.startsWith("💡") || clean.startsWith("🍎")) return false
+        if (evaluate(userMessage).isBlocked) return false
+
+        return when (currentStage) {
+            1 -> clean.length >= 4
+            2, 3, 4 -> mathAttemptRegex.containsMatchIn(clean)
+            else -> false
+        }
+    }
+
+    /**
+     * Deterministic offline Socratic fallback for 3T devices / emulators where neither Firebase
+     * (`google-services.json`) nor Android AICore Gemini Nano is installed yet.
+     */
+    fun buildOffline3TSocraticFallback(
+        userPrompt: String,
+        currentStage: Int,
+        language: AppLanguage = AppLanguage.ID
+    ): String {
+        val numbers = Regex("-?\\d+(?:[.,]\\d+)?").findAll(userPrompt).map { it.value }.distinct().take(4).toList()
+        val hasEquation = userPrompt.contains("=")
+        val numHintId = if (numbers.isNotEmpty()) " (${numbers.joinToString(", ")})" else ""
+        val numHintEn = if (numbers.isNotEmpty()) " (${numbers.joinToString(", ")})" else ""
+
+        if (language == AppLanguage.EN) {
+            return when (currentStage.coerceIn(1, 4)) {
+                1 -> "Great start! Let's unpack this step by step in Offline 3T Mode. Looking at the values in the problem$numHintEn, what facts are already given and what exact quantity are we trying to find?"
+                2 -> if (hasEquation) {
+                    "Nice! Since we have an equation$numHintEn, our goal is to isolate the unknown variable on one side. Which constant term should we eliminate or move first, and what inverse operation would do that?"
+                } else {
+                    "Good thinking! Now let's design a strategy: which mathematical operation (+, −, ×, ÷) or formula connects the known numbers$numHintEn to what we want to find?"
+                }
+                3 -> "You're on the right track! Try carrying out that calculation carefully on one step$numHintEn—watch any negative signs closely. What intermediate result do you get?"
+                else -> "Awesome effort! Before we lock in your conclusion, let's do a quick Socratic reflection: if you substitute your result back into the original problem$numHintEn, do both sides match?"
+            }
+        }
+
+        return when (currentStage.coerceIn(1, 4)) {
+            1 -> "Langkah awal yang bagus! Mari kita bedah bertahap di Mode Offline 3T. Dari informasi pada soal$numHintId, apa saja yang sudah diketahui dan apa yang sebenarnya ingin kita cari?"
+            2 -> if (hasEquation) {
+                "Tepat! Karena kita memiliki bentuk persamaan$numHintId, tujuan kita membuat variabel berdiri sendiri di satu ruas. Suku angka mana yang sebaiknya kita pindahkan lebih dulu, dan operasi kebalikan apa yang kita pakai?"
+            } else {
+                "Bagus sekali! Sekarang mari rancang strateginya: operasi hitung (+, −, ×, ÷) atau konsep apa yang menghubungkan angka yang diketahui$numHintId dengan yang ditanyakan?"
+            }
+            3 -> "Alurmu sudah di jalur yang benar! Coba hitung satu langkah tersebut dengan teliti$numHintId (perhatikan tanda positif/negatifnya). Berapa hasil perhitungan sementara yang kamu peroleh?"
+            else -> "Luar biasa! Sebelum kita simpulkan, mari lakukan refleksi singkat: jika hasilmu kita substitusikan kembali ke soal awal$numHintId, apakah nilainya sudah cocok dan masuk akal?"
+        }
+    }
+
     fun buildSystemPrompt(
         scaffolding: ScaffoldingLevel,
         language: AppLanguage = AppLanguage.ID

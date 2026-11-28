@@ -6,19 +6,27 @@ import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.ai.InferenceMode
+import com.google.firebase.ai.InferenceSource
 import com.google.firebase.ai.OnDeviceConfig
+import com.google.firebase.ai.OnDeviceModelStatus
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.ondevice.FirebaseAIOnDevice
+import com.google.firebase.ai.type.FirebaseAIOnDeviceNotAvailableException
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.content
 import com.google.firebase.appcheck.appCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
+import com.google.firebase.remoteconfig.remoteConfig
+import com.google.firebase.remoteconfig.remoteConfigSettings
 import id.gurusobat.socraticmath.BuildConfig
+import id.gurusobat.socraticmath.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.tasks.await
 
 data class HybridConnectionTestResult(
     val success: Boolean,
@@ -55,14 +63,20 @@ class FirebaseHybridRepository(private val context: Context) {
                 else -> saved
             }
         }
-        set(value) = prefs.edit().putString("cloud_model_name", value.trim()).apply()
+        set(value) = prefs.edit()
+            .putString("cloud_model_name", value.trim())
+            .putBoolean("user_overrode_cloud_model", true)
+            .apply()
 
     var selectedMode: HybridModeOption
         get() {
             val saved = prefs.getString("hybrid_inference_mode", HybridModeOption.PREFER_ON_DEVICE.id)
             return HybridModeOption.entries.find { it.id == saved } ?: HybridModeOption.PREFER_ON_DEVICE
         }
-        set(value) = prefs.edit().putString("hybrid_inference_mode", value.id).apply()
+        set(value) = prefs.edit()
+            .putString("hybrid_inference_mode", value.id)
+            .putBoolean("user_overrode_hybrid_mode", true)
+            .apply()
 
     var enableAppCheckDebug: Boolean
         get() = prefs.getBoolean("app_check_debug", true)
@@ -76,6 +90,10 @@ class FirebaseHybridRepository(private val context: Context) {
         set(value) = prefs.edit().putString("app_language", value.code).apply()
 
     private var appCheckConfigured = false
+
+    @Volatile
+    var isRemoteConfigSynced: Boolean = false
+        private set
 
     fun hasFirebaseConfiguration(): Boolean {
         val defaultApps = FirebaseApp.getApps(context)
@@ -119,6 +137,75 @@ class FirebaseHybridRepository(private val context: Context) {
         return app
     }
 
+    /**
+     * Fetches and activates Firebase Remote Config (`cloud_model_name`, `default_inference_mode`)
+     * so hybrid routing policies and cloud fallback model versions can be updated without an app release.
+     */
+    suspend fun syncRemoteConfig(): Boolean {
+        val app = ensureFirebaseApp() ?: return false
+        return try {
+            val rc = Firebase.remoteConfig(app)
+            val settings = remoteConfigSettings {
+                minimumFetchIntervalInSeconds = if (BuildConfig.DEBUG) 60L else 3600L
+            }
+            rc.setConfigSettingsAsync(settings).await()
+            rc.setDefaultsAsync(R.xml.remote_config_defaults).await()
+            rc.fetchAndActivate().await()
+
+            val remoteModel = rc.getString("cloud_model_name").trim()
+            if (remoteModel.isNotBlank() && !prefs.getBoolean("user_overrode_cloud_model", false)) {
+                prefs.edit().putString("cloud_model_name", remoteModel).apply()
+            }
+
+            val remoteMode = rc.getString("default_inference_mode").trim()
+            if (remoteMode.isNotBlank() && !prefs.getBoolean("user_overrode_hybrid_mode", false)) {
+                val matched = HybridModeOption.entries.find { it.id.equals(remoteMode, ignoreCase = true) }
+                if (matched != null) {
+                    prefs.edit().putString("hybrid_inference_mode", matched.id).apply()
+                }
+            }
+
+            isRemoteConfigSynced = true
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Queries Android AICore via `GenerativeModel.onDeviceExtension.checkStatus()` (falling back to
+     * `FirebaseAIOnDevice` when unconfigured) to report real Gemini Nano readiness.
+     */
+    @OptIn(PublicPreviewAPI::class)
+    @Suppress("DEPRECATION")
+    suspend fun checkOnDeviceNanoStatus(): String {
+        return try {
+            val app = ensureFirebaseApp()
+            if (app != null) {
+                val aiService = Firebase.ai(app = app, backend = GenerativeBackend.googleAI())
+                val probeModel = aiService.generativeModel(
+                    modelName = cloudModelName,
+                    onDeviceConfig = OnDeviceConfig(mode = InferenceMode.PREFER_ON_DEVICE)
+                )
+                return when (probeModel.onDeviceExtension?.checkStatus()) {
+                    OnDeviceModelStatus.AVAILABLE -> "AVAILABLE"
+                    OnDeviceModelStatus.DOWNLOADING -> "DOWNLOADING"
+                    OnDeviceModelStatus.DOWNLOADABLE -> "DOWNLOADABLE"
+                    OnDeviceModelStatus.UNAVAILABLE -> "UNAVAILABLE"
+                    else -> "UNAVAILABLE"
+                }
+            }
+            when (FirebaseAIOnDevice.checkStatus()) {
+                com.google.firebase.ai.ondevice.OnDeviceModelStatus.AVAILABLE -> "AVAILABLE"
+                com.google.firebase.ai.ondevice.OnDeviceModelStatus.DOWNLOADING -> "DOWNLOADING"
+                com.google.firebase.ai.ondevice.OnDeviceModelStatus.DOWNLOADABLE -> "DOWNLOADABLE"
+                else -> "UNAVAILABLE"
+            }
+        } catch (_: Throwable) {
+            "UNAVAILABLE"
+        }
+    }
+
     @OptIn(PublicPreviewAPI::class)
     private fun mapInferenceMode(option: HybridModeOption): InferenceMode {
         return when (option) {
@@ -130,11 +217,30 @@ class FirebaseHybridRepository(private val context: Context) {
     }
 
     @OptIn(PublicPreviewAPI::class)
+    private fun mapSdkInferenceSource(
+        sdkSource: InferenceSource?,
+        fallbackOption: HybridModeOption
+    ): InferenceSourceType {
+        return when (sdkSource) {
+            InferenceSource.ON_DEVICE -> InferenceSourceType.ON_DEVICE
+            InferenceSource.IN_CLOUD -> InferenceSourceType.IN_CLOUD
+            else -> when (fallbackOption) {
+                HybridModeOption.ONLY_ON_DEVICE,
+                HybridModeOption.PREFER_ON_DEVICE -> InferenceSourceType.ON_DEVICE
+                HybridModeOption.PREFER_IN_CLOUD,
+                HybridModeOption.ONLY_IN_CLOUD -> InferenceSourceType.IN_CLOUD
+            }
+        }
+    }
+
+    @OptIn(PublicPreviewAPI::class)
     fun streamSocraticChat(
         scaffolding: ScaffoldingLevel,
         historyMessages: List<ChatMessage>,
         userPrompt: String,
-        language: AppLanguage = appLanguage
+        language: AppLanguage = appLanguage,
+        isOfflineGuest: Boolean = false,
+        currentStage: Int = 1
     ): Flow<Pair<String, InferenceSourceType>> = flow {
         val guardrail = SocraticGuardrailEngine.evaluate(userPrompt, language)
         if (guardrail.isBlocked && guardrail.overrideMessage != null) {
@@ -142,23 +248,34 @@ class FirebaseHybridRepository(private val context: Context) {
             return@flow
         }
 
-        val systemInstructionText = SocraticGuardrailEngine.buildSystemPrompt(scaffolding, language)
+        val effectiveModeOption = if (isOfflineGuest) {
+            HybridModeOption.ONLY_ON_DEVICE
+        } else {
+            selectedMode
+        }
         val app = ensureFirebaseApp()
 
-        // If ONLY_ON_DEVICE or PREFER_ON_DEVICE is chosen, Firebase AI Logic OnDeviceConfig can run
-        // via Android AICore even before cloud fallback, or via configured FirebaseApp.
-        if (app == null && selectedMode != HybridModeOption.ONLY_ON_DEVICE) {
-            throw IllegalStateException("Firebase belum terkonfigurasi.")
+        // Zero-Firebase Clone / Offline 3T Graceful Path when google-services.json is absent
+        if (app == null) {
+            val fallbackReply = SocraticGuardrailEngine.buildOffline3TSocraticFallback(
+                userPrompt = userPrompt,
+                currentStage = currentStage,
+                language = language
+            )
+            val words = fallbackReply.split(" ")
+            for (i in words.indices) {
+                val piece = if (i == 0) words[i] else " ${words[i]}"
+                emit(piece to InferenceSourceType.LOCAL_SIMULATION)
+                delay(18L)
+            }
+            return@flow
         }
 
+        val systemInstructionText = SocraticGuardrailEngine.buildSystemPrompt(scaffolding, language)
         var hasEmitted = false
         try {
-            val mode = mapInferenceMode(selectedMode)
-            val aiService = if (app != null) {
-                Firebase.ai(app = app, backend = GenerativeBackend.googleAI())
-            } else {
-                Firebase.ai(backend = GenerativeBackend.googleAI())
-            }
+            val mode = mapInferenceMode(effectiveModeOption)
+            val aiService = Firebase.ai(app = app, backend = GenerativeBackend.googleAI())
 
             val model = aiService.generativeModel(
                 modelName = cloudModelName,
@@ -175,19 +292,13 @@ class FirebaseHybridRepository(private val context: Context) {
                     }
                 }
 
-            val expectedSource = when (selectedMode) {
-                HybridModeOption.PREFER_ON_DEVICE,
-                HybridModeOption.ONLY_ON_DEVICE -> InferenceSourceType.ON_DEVICE
-                HybridModeOption.PREFER_IN_CLOUD,
-                HybridModeOption.ONLY_IN_CLOUD -> InferenceSourceType.IN_CLOUD
-            }
-
             val chat = model.startChat(history = chatHistory)
             chat.sendMessageStream(userPrompt).collect { chunk ->
                 val piece = chunk.text
                 if (!piece.isNullOrEmpty()) {
                     hasEmitted = true
-                    emit(piece to expectedSource)
+                    val actualSource = mapSdkInferenceSource(chunk.inferenceSource, effectiveModeOption)
+                    emit(piece to actualSource)
                 }
             }
             if (!hasEmitted) {
@@ -196,9 +307,21 @@ class FirebaseHybridRepository(private val context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // If tokens were already streamed before the stream stopped/timed out, keep the
-            // partial model response cleanly; otherwise propagate the error to the UI.
             if (hasEmitted) return@flow
+            // In Offline 3T mode (or ONLY_ON_DEVICE on an emulator without AICore), degrade gracefully
+            // to deterministic offline Socratic hints rather than breaking the student's learning flow.
+            if (isOfflineGuest ||
+                effectiveModeOption == HybridModeOption.ONLY_ON_DEVICE ||
+                e is FirebaseAIOnDeviceNotAvailableException
+            ) {
+                val fallbackReply = SocraticGuardrailEngine.buildOffline3TSocraticFallback(
+                    userPrompt = userPrompt,
+                    currentStage = currentStage,
+                    language = language
+                )
+                emit(fallbackReply to InferenceSourceType.LOCAL_SIMULATION)
+                return@flow
+            }
             throw e
         }
     }
@@ -230,10 +353,15 @@ class FirebaseHybridRepository(private val context: Context) {
                 )
                 val reply = response.text?.ifBlank { null }
                 if (reply != null) {
-                    return SocraticGuardrailEngine.formatMathTextForDisplay(reply) to InferenceSourceType.CLOUD_VISION
+                    val src = if (response.inferenceSource == InferenceSource.ON_DEVICE) {
+                        InferenceSourceType.ON_DEVICE
+                    } else {
+                        InferenceSourceType.CLOUD_VISION
+                    }
+                    return SocraticGuardrailEngine.formatMathTextForDisplay(reply) to src
                 }
             } catch (_: Exception) {
-                // Fall back to guided visual Socratic prompt below if unconfigured
+                // Fall back to guided visual Socratic prompt below if unconfigured or offline
             }
         }
 
@@ -266,11 +394,7 @@ class FirebaseHybridRepository(private val context: Context) {
                 val response = model.generateContent(prompt)
                 val text = response.text?.ifBlank { null }
                 if (text != null) {
-                    val src = if (selectedMode == HybridModeOption.PREFER_ON_DEVICE || selectedMode == HybridModeOption.ONLY_ON_DEVICE) {
-                        InferenceSourceType.ON_DEVICE
-                    } else {
-                        InferenceSourceType.IN_CLOUD
-                    }
+                    val src = mapSdkInferenceSource(response.inferenceSource, selectedMode)
                     return SocraticGuardrailEngine.formatMathTextForDisplay(text) to src
                 }
             } catch (_: Exception) {
@@ -278,7 +402,30 @@ class FirebaseHybridRepository(private val context: Context) {
             }
         }
 
-        val structuredPlan = """
+        val structuredPlan = if (language == AppLanguage.EN) {
+            """
+🎯 1. Objectives & Meaningful Context (${fase.code} • ${fase.grades})
+• Topic: $topicName
+• Real-World Context: Connecting $topicName to everyday problem-solving and Nusantara ethnomathematics.
+• Classroom Focus: ${teacherNotes.ifBlank { "Strengthening conceptual understanding before mechanical formulas." }}
+
+🟢 2. Differentiated Learning Pathways
+• Remedial Group (Concrete Support): Use visual number lines & the interactive Coretan scratchpad with small integers (1–20).
+• Regular Group (Socratic Dialogue): Guide students to construct mathematical models through step-by-step questioning without leaking final answers.
+• Enrichment / HOTS Group: Challenge students with multi-step AKM Numeracy problems and ask them to justify each algebraic transition.
+
+💬 3. Three Socratic Starter Questions
+1. "What facts do we notice first in this story, and what exact quantity are we trying to find?"
+2. "If we replaced the numbers with tiny numbers like 2 and 6, which operation would make sense?"
+3. "How can we verify on our own whether our final value actually satisfies the original problem?"
+
+📋 4. Quick Formative Assessment Rubric
+• [Emerging] Identifies given facts and the target unknown accurately.
+• [Proficient] Formulates and solves steps with at most one Socratic nudge.
+• [Mastery] Solves independently and articulates why each step holds.
+            """.trimIndent()
+        } else {
+            """
 🎯 1. Tujuan & Pemahaman Bermakna (${fase.code} • ${fase.grades})
 • Topik: $topicName
 • Konteks Bermakna: Menghubungkan konsep $topicName dengan pemecahan masalah nyata dan etnomatematika Nusantara.
@@ -298,7 +445,8 @@ class FirebaseHybridRepository(private val context: Context) {
 • [Mulai Berkembang] Mampu menyebutkan informasi yang diketahui dan ditanyakan.
 • [Cakap] Mampu menyusun langkah penyelesaian dengan satu kali petunjuk Sokratik.
 • [Mahir] Mampu menyelesaikan masalah secara mandiri dan menjelaskan alasan setiap langkah.
-        """.trimIndent()
+            """.trimIndent()
+        }
 
         return structuredPlan to InferenceSourceType.LOCAL_SIMULATION
     }
@@ -309,27 +457,37 @@ class FirebaseHybridRepository(private val context: Context) {
         val app = ensureFirebaseApp()
         val mode = mapInferenceMode(selectedMode)
 
+        if (app == null) {
+            val elapsed = System.currentTimeMillis() - start
+            val nanoState = checkOnDeviceNanoStatus()
+            return HybridConnectionTestResult(
+                success = false,
+                source = InferenceSourceType.LOCAL_SIMULATION,
+                modelName = cloudModelName,
+                modeLabel = selectedMode.title,
+                latencyMs = elapsed,
+                sampleReply = "",
+                errorDetail = "google-services.json belum terpasang (AICore Nano: $nanoState). Mode Simulasi Sokratik 3T aktif."
+            )
+        }
+
         return try {
-            val aiService = if (app != null) {
-                Firebase.ai(app = app, backend = GenerativeBackend.googleAI())
-            } else {
-                Firebase.ai(backend = GenerativeBackend.googleAI())
-            }
+            val aiService = Firebase.ai(app = app, backend = GenerativeBackend.googleAI())
             val model = aiService.generativeModel(
                 modelName = cloudModelName,
                 onDeviceConfig = OnDeviceConfig(mode = mode)
             )
-            val response = model.generateContent("Jawab dalam 1 kalimat Bahasa Indonesia: Apa manfaat metode Sokrates dalam belajar matematika?")
-            val elapsed = System.currentTimeMillis() - start
-            val src = when (selectedMode) {
-                HybridModeOption.PREFER_ON_DEVICE,
-                HybridModeOption.ONLY_ON_DEVICE -> InferenceSourceType.ON_DEVICE
-                HybridModeOption.PREFER_IN_CLOUD,
-                HybridModeOption.ONLY_IN_CLOUD -> InferenceSourceType.IN_CLOUD
+            val prompt = if (appLanguage == AppLanguage.EN) {
+                "Reply in 1 short sentence: Why does the Socratic method help students learn math?"
+            } else {
+                "Jawab dalam 1 kalimat Bahasa Indonesia: Apa manfaat metode Sokrates dalam belajar matematika?"
             }
+            val response = model.generateContent(prompt)
+            val elapsed = System.currentTimeMillis() - start
+            val actualSrc = mapSdkInferenceSource(response.inferenceSource, selectedMode)
             HybridConnectionTestResult(
                 success = true,
-                source = src,
+                source = actualSrc,
                 modelName = cloudModelName,
                 modeLabel = selectedMode.title,
                 latencyMs = elapsed,

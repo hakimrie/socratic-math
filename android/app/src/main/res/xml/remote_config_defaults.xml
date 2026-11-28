@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<defaultsMap>
+    <entry>
+        <key>cloud_model_name</key>
+        <value>gemini-3.8-flash</value>
+    </entry>
+    <entry>
+        <key>default_inference_mode</key>
+        <value>prefer_on_device</value>
+    </entry>
+    <entry>
+        <key>strict_socratic_guardrail</key>
+        <value>true</value>
+    </entry>
+</defaultsMap>

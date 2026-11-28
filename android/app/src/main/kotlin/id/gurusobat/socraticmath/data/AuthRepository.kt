@@ -16,6 +16,7 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.firestore
 import id.gurusobat.socraticmath.R
 import kotlinx.coroutines.tasks.await
@@ -632,6 +633,7 @@ class AuthRepository(
                 .await()
             if (snap.isEmpty) return null
             snap.documents.mapNotNull { doc ->
+                val created = (doc.get("createdAt") as? Number)?.toLong() ?: System.currentTimeMillis()
                 TeacherAlert(
                     id = doc.id,
                     studentName = doc.getString("studentName") ?: return@mapNotNull null,
@@ -639,9 +641,48 @@ class AuthRepository(
                     topicName = doc.getString("topicName") ?: "Matematika",
                     alertType = doc.getString("alertType") ?: "cognitive_loop",
                     description = doc.getString("description") ?: "",
+                    timestamp = created,
                     resolved = doc.getBoolean("resolved") ?: false
                 )
-            }
+            }.sortedByDescending { it.timestamp }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Subscribes to live Student -> Teacher intervention alerts in Cloud Firestore so
+     * anti-cheat guardrail triggers appear instantaneously on the Teacher Dashboard.
+     */
+    fun observeClassroomAlerts(
+        classId: String,
+        onUpdate: (List<TeacherAlert>) -> Unit
+    ): ListenerRegistration? {
+        val app = resolveConfiguredApp() ?: return null
+        return try {
+            getDb(app)
+                .collection("classrooms")
+                .document(classId.ifBlank { "SMP1-7B" })
+                .collection("alerts")
+                .addSnapshotListener { snap, err ->
+                    if (err != null || snap == null || snap.isEmpty) return@addSnapshotListener
+                    val liveAlerts = snap.documents.mapNotNull { doc ->
+                        val created = (doc.get("createdAt") as? Number)?.toLong() ?: System.currentTimeMillis()
+                        TeacherAlert(
+                            id = doc.id,
+                            studentName = doc.getString("studentName") ?: return@mapNotNull null,
+                            faseCode = doc.getString("faseCode") ?: "Fase D",
+                            topicName = doc.getString("topicName") ?: "Matematika",
+                            alertType = doc.getString("alertType") ?: "cognitive_loop",
+                            description = doc.getString("description") ?: "",
+                            timestamp = created,
+                            resolved = doc.getBoolean("resolved") ?: false
+                        )
+                    }.sortedByDescending { it.timestamp }
+                    if (liveAlerts.isNotEmpty()) {
+                        onUpdate(liveAlerts)
+                    }
+                }
         } catch (_: Exception) {
             null
         }

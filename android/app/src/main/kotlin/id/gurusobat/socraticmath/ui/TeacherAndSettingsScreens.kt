@@ -71,6 +71,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1017,6 +1018,10 @@ fun HybridAiSettingsScreen(
     var modelName by remember(viewModel.cloudModelName) { mutableStateOf(viewModel.cloudModelName) }
     var savedBanner by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        viewModel.refreshHybridRuntimeStatus()
+    }
+
     val activeFirebaseProjectId = remember(context, viewModel.firebaseProjectId) {
         val fromApp = runCatching {
             FirebaseApp.getApps(context).firstOrNull()?.options?.projectId
@@ -1582,6 +1587,23 @@ fun HybridAiSettingsScreen(
                             value = modelName,
                             valueColor = GuruSobatColors.TintaSamudra
                         )
+                        HorizontalDivider(color = GuruSobatColors.SurfaceContainer)
+                        EnvironmentStatusRow(
+                            label = "AICore Gemini Nano",
+                            value = viewModel.onDeviceNanoStatus,
+                            valueColor = if (viewModel.onDeviceNanoStatus == "AVAILABLE") GuruSobatColors.ZamrudNano else GuruSobatColors.BiruIndigo,
+                            dotColor = if (viewModel.onDeviceNanoStatus == "AVAILABLE") GuruSobatColors.ZamrudNano else GuruSobatColors.KunyitNusantara
+                        )
+                        HorizontalDivider(color = GuruSobatColors.SurfaceContainer)
+                        EnvironmentStatusRow(
+                            label = "Firebase Remote Config",
+                            value = if (viewModel.isRemoteConfigSynced) {
+                                if (isEn) "Synced Live" else "Tersinkronisasi"
+                            } else {
+                                if (isEn) "In-App Defaults" else "Default Lokal"
+                            },
+                            valueColor = if (viewModel.isRemoteConfigSynced) GuruSobatColors.ZamrudNano else GuruSobatColors.SlateMuted
+                        )
                     }
                 }
 
@@ -1617,10 +1639,18 @@ fun HybridAiSettingsScreen(
                     )
                 }
 
-                // Equal-Height 2x2 Telemetry Result Grid
+                // Equal-Height 2x2 Telemetry Result Grid (bound to genuine SDK InferenceSource)
                 val testRes = viewModel.connectionTestResult
-                val latencyDisplay = if (testRes != null) "${testRes.latencyMs} ms" else "104 ms"
-                val routeDisplay = if (isNanoPrimary) "ON_DEVICE (Nano)" else "IN_CLOUD (Flash)"
+                val latencyDisplay = when {
+                    testRes != null -> "${testRes.latencyMs} ms"
+                    isEn -> "— (Tap Test)"
+                    else -> "— (Klik Uji)"
+                }
+                val routeDisplay = when {
+                    testRes != null -> testRes.source.shortBadge
+                    isNanoPrimary -> "PREFER: ON_DEVICE"
+                    else -> "PREFER: IN_CLOUD"
+                }
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -1644,15 +1674,15 @@ fun HybridAiSettingsScreen(
                                 color = GuruSobatColors.BiruIndigo
                             )
                             Text(
-                                text = if (testRes == null || testRes.success) {
-                                    if (isEn) "READY" else "SIAP"
-                                } else {
-                                    strings.testFallbackPrefix
+                                text = when {
+                                    testRes == null -> if (isEn) "READY" else "SIAP"
+                                    testRes.success -> "VERIFIED (${testRes.source.name})"
+                                    else -> strings.testFallbackPrefix
                                 },
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
-                                color = GuruSobatColors.ZamrudNano
+                                color = if (testRes == null || testRes.success) GuruSobatColors.ZamrudNano else GuruSobatColors.KunyitNusantara
                             )
                         }
 
@@ -1663,15 +1693,19 @@ fun HybridAiSettingsScreen(
                                 .height(IntrinsicSize.Max)
                         ) {
                             TelemetryGridCell(
-                                label = if (isEn) "Active Route" else "Rute Aktif",
+                                label = if (isEn) "SDK InferenceSource" else "Sumber Inferensi SDK",
                                 value = routeDisplay,
-                                valueColor = if (isNanoPrimary) GuruSobatColors.ZamrudNano else GuruSobatColors.BiruIndigo,
+                                valueColor = if (testRes?.source == id.gurusobat.socraticmath.data.InferenceSourceType.ON_DEVICE || (testRes == null && isNanoPrimary)) {
+                                    GuruSobatColors.ZamrudNano
+                                } else {
+                                    GuruSobatColors.BiruIndigo
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
                             )
                             TelemetryGridCell(
-                                label = if (isEn) "Latency" else "Latensi",
+                                label = if (isEn) "Measured Latency" else "Latensi Terukur",
                                 value = latencyDisplay,
                                 valueColor = GuruSobatColors.BiruIndigo,
                                 modifier = Modifier
@@ -1688,7 +1722,11 @@ fun HybridAiSettingsScreen(
                         ) {
                             TelemetryGridCell(
                                 label = if (isEn) "Data Usage" else "Kuota Data",
-                                value = if (isNanoPrimary) "0 KB (Offline)" else "~1.4 KB (Cloud)",
+                                value = if (testRes?.source == id.gurusobat.socraticmath.data.InferenceSourceType.ON_DEVICE || (testRes == null && isNanoPrimary)) {
+                                    "0 KB (On-Device)"
+                                } else {
+                                    "~1.4 KB (Cloud)"
+                                },
                                 valueColor = GuruSobatColors.ZamrudNano,
                                 modifier = Modifier
                                     .weight(1f)
@@ -1702,6 +1740,22 @@ fun HybridAiSettingsScreen(
                                     .weight(1f)
                                     .fillMaxHeight()
                             )
+                        }
+
+                        if (testRes != null && (testRes.sampleReply.isNotBlank() || !testRes.errorDetail.isNullOrBlank())) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color.White,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = if (testRes.success) "\"${testRes.sampleReply}\"" else (testRes.errorDetail ?: ""),
+                                    fontSize = 11.sp,
+                                    lineHeight = 16.sp,
+                                    color = if (testRes.success) GuruSobatColors.TintaSamudra else GuruSobatColors.KunyitNusantara,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
                         }
                     }
                 }

@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Architecture
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -71,6 +73,7 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -105,6 +108,7 @@ import id.gurusobat.socraticmath.ui.GuruSobatTheme
 import id.gurusobat.socraticmath.ui.GuruSobatViewModel
 import id.gurusobat.socraticmath.ui.HybridAiSettingsScreen
 import id.gurusobat.socraticmath.ui.InteractiveScratchpadScreen
+import id.gurusobat.socraticmath.ui.SavedSession
 import id.gurusobat.socraticmath.ui.StudentWorkspaceScreen
 import id.gurusobat.socraticmath.ui.TeacherDashboardScreen
 import id.gurusobat.socraticmath.ui.TutorAvatarState
@@ -618,6 +622,8 @@ private fun GuruSobatDrawerContent(
     val isNanoFirst = vm.selectedHybridMode == HybridModeOption.PREFER_ON_DEVICE ||
         vm.selectedHybridMode == HybridModeOption.ONLY_ON_DEVICE
     val recentSessions = vm.sessionHistory.take(5)
+    var sessionPendingDelete by remember { mutableStateOf<SavedSession?>(null) }
+    var showDeleteAllDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -734,14 +740,33 @@ private fun GuruSobatDrawerContent(
         Spacer(modifier = Modifier.height(12.dp))
 
         // Recent Chat History (Last 5)
-        Text(
-            text = strings.recentHistoryTitle.uppercase(),
-            fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            color = GuruSobatColors.Outline,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = strings.recentHistoryTitle.uppercase(),
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                color = GuruSobatColors.Outline
+            )
+            if (vm.sessionHistory.isNotEmpty()) {
+                Text(
+                    text = strings.deleteAllHistoryBtn,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GuruSobatColors.MerahIntervensi,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { showDeleteAllDialog = true }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+        }
         if (recentSessions.isEmpty()) {
             Text(
                 text = strings.historyEmptyText,
@@ -766,6 +791,19 @@ private fun GuruSobatDrawerContent(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
+                    },
+                    badge = {
+                        IconButton(
+                            onClick = { sessionPendingDelete = saved },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = strings.deleteSessionDesc,
+                                tint = GuruSobatColors.SlateMuted,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     },
                     selected = false,
                     onClick = {
@@ -808,6 +846,86 @@ private fun GuruSobatDrawerContent(
                     unselectedIconColor = GuruSobatColors.BiruIndigo,
                     unselectedTextColor = GuruSobatColors.BiruIndigo
                 )
+            )
+        }
+
+        sessionPendingDelete?.let { target ->
+            AlertDialog(
+                onDismissRequest = { sessionPendingDelete = null },
+                containerColor = GuruSobatColors.Surface,
+                title = {
+                    Text(
+                        text = strings.deleteSessionDialogTitle,
+                        fontWeight = FontWeight.Bold,
+                        color = GuruSobatColors.TintaSamudra
+                    )
+                },
+                text = {
+                    Text(
+                        text = strings.deleteSessionDialogBody,
+                        color = GuruSobatColors.SlateMuted,
+                        fontSize = 13.sp
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            vm.deleteSavedSession(target)
+                            sessionPendingDelete = null
+                        }
+                    ) {
+                        Text(
+                            text = strings.confirmDeleteBtn,
+                            color = GuruSobatColors.MerahIntervensi,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { sessionPendingDelete = null }) {
+                        Text(text = strings.cancelBtn, color = GuruSobatColors.SlateMuted)
+                    }
+                }
+            )
+        }
+
+        if (showDeleteAllDialog) {
+            AlertDialog(
+                onDismissRequest = { showDeleteAllDialog = false },
+                containerColor = GuruSobatColors.Surface,
+                title = {
+                    Text(
+                        text = strings.deleteAllHistoryDialogTitle,
+                        fontWeight = FontWeight.Bold,
+                        color = GuruSobatColors.TintaSamudra
+                    )
+                },
+                text = {
+                    Text(
+                        text = strings.deleteAllHistoryDialogBody,
+                        color = GuruSobatColors.SlateMuted,
+                        fontSize = 13.sp
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            vm.deleteAllChatHistory()
+                            showDeleteAllDialog = false
+                        }
+                    ) {
+                        Text(
+                            text = strings.confirmDeleteBtn,
+                            color = GuruSobatColors.MerahIntervensi,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteAllDialog = false }) {
+                        Text(text = strings.cancelBtn, color = GuruSobatColors.SlateMuted)
+                    }
+                }
             )
         }
 

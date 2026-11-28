@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.firestore.ListenerRegistration
 import id.gurusobat.socraticmath.data.AppLanguage
 import id.gurusobat.socraticmath.data.AuthRepository
 import id.gurusobat.socraticmath.data.ChatHistoryRepository
@@ -227,6 +228,11 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         private set
     var connectionTestResult by mutableStateOf<HybridConnectionTestResult?>(null)
         private set
+    var onDeviceNanoStatus by mutableStateOf("CHECKING")
+        private set
+    var isRemoteConfigSynced by mutableStateOf(false)
+        private set
+    private var alertsListener: ListenerRegistration? = null
 
     val voiceRepo = VoiceSpeechRepository(application.applicationContext)
 
@@ -252,6 +258,9 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
             if (!speaking) speakingMessageId = null
         }
         viewModelScope.launch {
+            refreshHybridRuntimeStatus()
+        }
+        viewModelScope.launch {
             val restored = authRepo.restoreSession()
             if (restored != null) {
                 applyAuthenticatedProfile(restored)
@@ -259,6 +268,16 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                 pendingGoogleProfile = authRepo.checkPendingGoogleProfile()
             }
             isRestoringSession = false
+        }
+    }
+
+    suspend fun refreshHybridRuntimeStatus() {
+        onDeviceNanoStatus = hybridRepo.checkOnDeviceNanoStatus()
+        val synced = hybridRepo.syncRemoteConfig()
+        isRemoteConfigSynced = synced
+        if (synced && currentUserProfile?.isOfflineGuest != true) {
+            selectedHybridMode = hybridRepo.selectedMode
+            cloudModelName = hybridRepo.cloudModelName
         }
     }
 
@@ -401,6 +420,8 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun signOut() {
         persistActiveSessionToStorage(currentUserProfile)
+        alertsListener?.remove()
+        alertsListener = null
         authRepo.signOut()
         viewModelScope.launch {
             authRepo.clearGoogleCredentialState()
@@ -408,6 +429,7 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         pendingGoogleProfile = null
         currentUserProfile = null
         authErrorMessage = null
+        selectedHybridMode = hybridRepo.selectedMode
         activeTab = WorkspaceTab.STUDENT
         sessionHistory.clear()
         clearWhiteboard()
@@ -416,6 +438,11 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun applyAuthenticatedProfile(profile: UserProfile) {
         currentUserProfile = profile
+        if (profile.isOfflineGuest) {
+            selectedHybridMode = HybridModeOption.ONLY_ON_DEVICE
+        } else {
+            selectedHybridMode = hybridRepo.selectedMode
+        }
         val matchedFase = KurikulumRepository.fases.firstOrNull {
             it.code.equals(profile.faseCode, ignoreCase = true)
         }
@@ -431,6 +458,8 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         sessionHistory.clear()
         resetWithWelcomeMessage()
         loadUserChatHistory(profile)
+        alertsListener?.remove()
+        alertsListener = null
         if (profile.role == UserRole.TEACHER) {
             viewModelScope.launch {
                 val remoteAlerts = authRepo.fetchClassroomAlerts(profile.classId)
@@ -438,6 +467,10 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                     teacherAlerts.clear()
                     teacherAlerts.addAll(remoteAlerts)
                 }
+            }
+            alertsListener = authRepo.observeClassroomAlerts(profile.classId) { liveAlerts ->
+                teacherAlerts.clear()
+                teacherAlerts.addAll(liveAlerts)
             }
         }
     }
@@ -521,6 +554,8 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     override fun onCleared() {
+        alertsListener?.remove()
+        alertsListener = null
         voiceRepo.release()
         super.onCleared()
     }
@@ -588,6 +623,30 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
             } ?: matchedFase.topics.first()
         }
         activeTab = WorkspaceTab.STUDENT
+    }
+
+    fun deleteSavedSession(session: SavedSession) {
+        if (isStreaming) return
+        sessionHistory.removeAll { it.id == session.id }
+        if (activeSessionId == session.id) {
+            clearWhiteboard()
+            resetWithWelcomeMessage()
+        }
+        val profile = currentUserProfile ?: return
+        viewModelScope.launch {
+            chatHistoryRepo.deleteSession(profile, session.id)
+        }
+    }
+
+    fun deleteAllChatHistory() {
+        if (isStreaming) return
+        sessionHistory.clear()
+        clearWhiteboard()
+        resetWithWelcomeMessage()
+        val profile = currentUserProfile ?: return
+        viewModelScope.launch {
+            chatHistoryRepo.deleteAllSessions(profile)
+        }
     }
 
     fun selectFase(fase: KurikulumFase) {
@@ -669,12 +728,16 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         persistActiveSessionToStorage()
         totalStudentTurns++
         val previousStage = socraticStage
-        socraticStage = ((socraticStage % 4) + 1)
-        val completedRefleksiCycle = previousStage == 4
+        val shouldAdvance = SocraticGuardrailEngine.shouldAdvanceSocraticStage(previousStage, text)
+        if (shouldAdvance) {
+            socraticStage = if (previousStage >= 4) 1 else previousStage + 1
+        }
+        val completedRefleksiCycle = shouldAdvance && previousStage == 4
 
         val assistantId = UUID.randomUUID().toString()
         val startMs = System.currentTimeMillis()
-        val initialExpectedSource = if (isExpectedLocalInference) {
+        val isOfflineGuest = currentUserProfile?.isOfflineGuest == true
+        val initialExpectedSource = if (isOfflineGuest || isExpectedLocalInference) {
             InferenceSourceType.ON_DEVICE
         } else {
             InferenceSourceType.IN_CLOUD
@@ -699,7 +762,9 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                     scaffolding = activeScaffolding,
                     historyMessages = historySnapshot,
                     userPrompt = text,
-                    language = appLanguage
+                    language = appLanguage,
+                    isOfflineGuest = isOfflineGuest,
+                    currentStage = previousStage
                 ).collect { (chunk, source) ->
                     accumulated += chunk
                     finalSource = source
