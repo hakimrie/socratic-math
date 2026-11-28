@@ -944,3 +944,192 @@ dialog::backdrop {
   background: rgba(15, 23, 42, 0.45);
   backdrop-filter: blur(2px);
 }
+
+/* ========================================================
+   WEB MICRO-INTERACTIONS & MOTION DESIGN (PARITY WITH ANDROID)
+   ======================================================== */
+
+/* 1. Spring-Physics Press Scale on Interactive Pills & Cards */
+.suggestion-pill:active,
+.math-symbol-btn:active,
+.socratic-stage-pill:active,
+.prob-filter-btn:active,
+.segmented-nav-btn:active,
+#btn-send:active,
+#btn-new-session:active,
+#btn-toggle-history:active {
+  transform: scale(0.94) !important;
+  transition: transform 0.08s cubic-bezier(0.2, 0.9, 0.3, 1.3) !important;
+}
+
+.problem-card:active,
+.history-session-card:active {
+  transform: scale(0.985) !important;
+}
+
+/* 2. Smooth Message Entrance */
+@keyframes msg-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.chat-msg-row {
+  animation: msg-slide-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* 3. State-Driven Tutor Avatar (IDLE | LISTENING | THINKING_LOCAL | THINKING_CLOUD | CELEBRATING) */
+.tutor-avatar-shell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+}
+
+.tutor-avatar-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 17px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+@keyframes avatar-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+
+@keyframes avatar-orbit-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes avatar-celebrate-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.16) rotate(-4deg); }
+  70% { transform: scale(0.97) rotate(3deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.tutor-avatar-shell[data-state="IDLE"] {
+  animation: avatar-breathe 3.2s ease-in-out infinite;
+}
+
+.tutor-avatar-shell[data-state="THINKING_LOCAL"] .tutor-avatar-ring {
+  opacity: 1;
+  border: 2px solid transparent;
+  border-top-color: #10b981;
+  border-right-color: rgba(16, 185, 129, 0.35);
+  animation: avatar-orbit-spin 0.9s linear infinite;
+}
+
+.tutor-avatar-shell[data-state="THINKING_CLOUD"] .tutor-avatar-ring {
+  opacity: 1;
+  border: 2px solid transparent;
+  border-top-color: #3b82f6;
+  border-left-color: #6366f1;
+  animation: avatar-orbit-spin 1.4s linear infinite;
+}
+
+.tutor-avatar-shell[data-state="LISTENING"] .tutor-avatar-ring {
+  opacity: 1;
+  border: 2px solid rgba(225, 29, 72, 0.55);
+  box-shadow: 0 0 0 4px rgba(225, 29, 72, 0.14);
+  animation: avatar-breathe 0.9s ease-in-out infinite;
+}
+
+.tutor-avatar-shell[data-state="CELEBRATING"] {
+  animation: avatar-celebrate-pop 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) 2;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.25);
+}
+
+/* 4. Live Voice Waveform Bars */
+@keyframes voice-bar-bounce {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+.voice-waveform {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 13px;
+}
+
+.voice-wave-bar {
+  width: 2.5px;
+  height: 100%;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: voice-bar-bounce 0.65s ease-in-out infinite;
+}
+
+.voice-wave-bar:nth-child(2) { animation-delay: 0.14s; }
+.voice-wave-bar:nth-child(3) { animation-delay: 0.28s; }
+.voice-wave-bar:nth-child(4) { animation-delay: 0.08s; }
+
+/* 5. Socratic Stage Pop & Guardrail Shake Nudge */
+@keyframes stage-pop {
+  0% { transform: scale(0.92); }
+  55% { transform: scale(1.07); }
+  100% { transform: scale(1); }
+}
+
+.socratic-stage-pill.stage-just-activated {
+  animation: stage-pop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes guardrail-nudge {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  45% { transform: translateX(5px); }
+  70% { transform: translateX(-3px); }
+  85% { transform: translateX(2px); }
+}
+
+.socratic-guardrail-card {
+  animation: guardrail-nudge 0.42s ease-out;
+}
+
+/* 6. Earned Mastery Confetti Particle Burst */
+@keyframes confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx, 20px), var(--ty, -65px)) rotate(var(--rot, 240deg)) scale(0.6);
+  }
+}
+
+.mastery-confetti-particle {
+  position: fixed;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 60;
+  animation: confetti-fall 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-msg-row,
+  .tutor-avatar-shell,
+  .tutor-avatar-ring,
+  .voice-wave-bar,
+  .socratic-stage-pill.stage-just-activated,
+  .socratic-guardrail-card,
+  .mastery-confetti-particle {
+    animation: none !important;
+    transition: none !important;
+  }
+}

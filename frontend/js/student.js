@@ -26,10 +26,69 @@ const StudentApp = {
   pendingImagePreviewUrl: null,
   currentSocraticStage: 1,
 
-  // Web Speech API ASR state
+  // Web Speech API ASR state & Motion Micro-interactions
   speechRecognition: null,
   isListening: false,
   voiceBaseInput: '',
+  masteryCount: 0,
+  _celebrateTimer: null,
+
+  setTutorAvatarState(state = 'IDLE') {
+    const avatar = document.getElementById('header-tutor-avatar');
+    if (avatar) {
+      avatar.setAttribute('data-state', state);
+    }
+  },
+
+  triggerMasteryCelebration() {
+    this.masteryCount = (this.masteryCount || 0) + 1;
+    const badge = document.getElementById('mastery-streak-badge');
+    const valEl = document.getElementById('mastery-count-val');
+    if (badge && valEl) {
+      valEl.textContent = String(this.masteryCount);
+      badge.classList.remove('hidden');
+      badge.classList.add('inline-flex');
+    }
+
+    this.setTutorAvatarState('CELEBRATING');
+    clearTimeout(this._celebrateTimer);
+    this._celebrateTimer = setTimeout(() => {
+      if (!this.isStreaming && !this.isListening) {
+        this.setTutorAvatarState('IDLE');
+      }
+    }, 2400);
+
+    // Lightweight confetti burst anchored to the Socratic stepper
+    if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      const anchor = document.getElementById('socratic-step-tracker') || document.getElementById('header-tutor-avatar');
+      const rect = anchor ? anchor.getBoundingClientRect() : { left: window.innerWidth / 2, top: 80, width: 40, height: 20 };
+      const cx = rect.left + rect.width * 0.75;
+      const cy = rect.top + rect.height / 2;
+      const colors = ['#2563eb', '#10b981', '#f59e0b', '#6366f1', '#ec4899'];
+      for (let i = 0; i < 16; i++) {
+        const p = document.createElement('span');
+        p.className = 'mastery-confetti-particle';
+        p.style.left = `${cx}px`;
+        p.style.top = `${cy}px`;
+        p.style.backgroundColor = colors[i % colors.length];
+        const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.35;
+        const dist = 42 + Math.random() * 58;
+        p.style.setProperty('--tx', `${Math.round(Math.cos(angle) * dist)}px`);
+        p.style.setProperty('--ty', `${Math.round(Math.sin(angle) * dist - 18)}px`);
+        p.style.setProperty('--rot', `${Math.round((Math.random() - 0.5) * 420)}deg`);
+        document.body.appendChild(p);
+        setTimeout(() => p.remove(), 1200);
+      }
+    }
+
+    if (typeof window.showToast === 'function') {
+      const isEn = window.I18nManager?.getLang?.() === 'en';
+      window.showToast(
+        isEn ? '🏆 Mastery Milestone! You reasoned through all 4 Socratic stages.' : '🏆 Hebat! Kamu menuntaskan 4 tahap berpikir Sokratik secara mandiri.',
+        'success'
+      );
+    }
+  },
 
   async init() {
     // 1. Initialize or restore session ID from localStorage
@@ -797,6 +856,7 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
   },
 
   updateSocraticStage(stageNum = null) {
+    const prevStage = this.currentSocraticStage || 1;
     if (stageNum === null) {
       // Count genuine mathematical student turns (excluding "idk" / pure clue clicks / guardrail triggers)
       const nonReasoning = new Set(['?', '??', 'idk', "i don't know", 'ga tau', 'gak tau', 'tidak tahu', 'bingung']);
@@ -817,9 +877,18 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
     const pills = document.querySelectorAll('.socratic-stage-pill');
     pills.forEach(pill => {
       const s = parseInt(pill.dataset.stage || '1', 10);
-      pill.classList.toggle('active', s === stageNum);
+      const isNowActive = s === stageNum;
+      pill.classList.toggle('active', isNowActive);
       pill.classList.toggle('completed', s < stageNum);
+      if (isNowActive && stageNum !== prevStage) {
+        pill.classList.remove('stage-just-activated');
+        void pill.offsetWidth;
+        pill.classList.add('stage-just-activated');
+      }
     });
+    if (stageNum === 4 && prevStage < 4) {
+      this.triggerMasteryCelebration();
+    }
   },
 
   formatMathAndMarkdown(text, isStreaming = false, highlightQuestion = false) {
@@ -957,6 +1026,9 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
 
     const contentContainer = assistantDiv.querySelector('.message-content');
     this.isStreaming = true;
+    const fbCfg = window.FirebaseHybridAI?.getConfig?.();
+    const isLocalMode = !fbCfg || fbCfg.inferenceMode === 'prefer_on_device' || fbCfg.inferenceMode === 'only_on_device';
+    this.setTutorAvatarState(isLocalMode ? 'THINKING_LOCAL' : 'THINKING_CLOUD');
     let fullReply = '';
     let guardrailTriggered = false;
 
@@ -1253,6 +1325,9 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
       streamCompleted = true;
       cancelPendingStreamRender();
       this.isStreaming = false;
+      if (!this.isListening && document.getElementById('header-tutor-avatar')?.getAttribute('data-state') !== 'CELEBRATING') {
+        this.setTutorAvatarState('IDLE');
+      }
       contentContainer.querySelectorAll('.typing-cursor, .math-streaming-preview').forEach(el => el.remove());
       this.renderMathInElement(contentContainer);
       this.updateSessionsCountBadge();
@@ -2123,13 +2198,20 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
   updateVoiceButtonUI(listening) {
     const btn = document.getElementById('btn-voice-input');
     const label = document.getElementById('voice-input-label');
+    if (listening) {
+      this.setTutorAvatarState('LISTENING');
+    } else if (!this.isStreaming) {
+      this.setTutorAvatarState('IDLE');
+    }
     if (!btn) return;
     if (listening) {
-      btn.classList.add('bg-rose-100', 'text-rose-700', 'animate-pulse');
+      btn.classList.add('bg-rose-100', 'text-rose-700', 'border', 'border-rose-300');
       btn.classList.remove('text-slate-500');
-      if (label) label.textContent = 'Merekam...';
+      if (label) {
+        label.innerHTML = '<span class="inline-flex items-center gap-1.5"><span class="voice-waveform" aria-hidden="true"><span class="voice-wave-bar"></span><span class="voice-wave-bar"></span><span class="voice-wave-bar"></span><span class="voice-wave-bar"></span></span><span>Merekam...</span></span>';
+      }
     } else {
-      btn.classList.remove('bg-rose-100', 'text-rose-700', 'animate-pulse');
+      btn.classList.remove('bg-rose-100', 'text-rose-700', 'border', 'border-rose-300');
       btn.classList.add('text-slate-500');
       if (label) label.textContent = 'Suara';
     }
