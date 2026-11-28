@@ -38,6 +38,7 @@ venv.bak/
 *.env
 !.env.example
 .firebaserc
+.firebase/
 google-services.json
 android/app/google-services.json
 GoogleService-Info.plist

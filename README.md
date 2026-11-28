@@ -1,8 +1,25 @@
 # 📐 Guru-Sobat: Socratic Math AI (Nusantara Edu-Edge)
 
-An open-source **Socratic-dialogue mathematics tutor** for Indonesian students and teachers, aligned with **Kurikulum Merdeka (Fase A – Fase F)** and designed for **Hybrid Edge + Cloud AI** across **Android** and **Web**.
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Firebase AI Logic](https://img.shields.io/badge/Firebase_AI_Logic-Hybrid_Gemini_Nano_%E2%86%94_Cloud-emerald)](https://firebase.google.com/docs/ai-logic)
+[![Platform](https://img.shields.io/badge/Platform-Android_(Compose)_%7C_Chrome_Web-indigo)](#)
 
-Guru-Sobat never gives away final answers. Instead, it guides students step-by-step through four Socratic stages (*Pahami → Rancang → Hitung → Refleksi*), detects cognitive loops or shortcut attempts, and equips teachers with real-time class diagnostics—while supporting **offline 3T (Terdepan, Terluar, Tertinggal)** learning in low-connectivity regions.
+An open-source **Socratic-dialogue mathematics tutor** for Indonesian students and teachers, aligned with **Kurikulum Merdeka (Fase A – Fase F)** and engineered for **Firebase AI Logic Hybrid Inference (Edge + Cloud)** across **Native Android** and **Chrome Web**.
+
+Guru-Sobat never gives away final answers. Instead, it guides students step-by-step through four Socratic stages (*Pahami → Rancang → Hitung → Refleksi*), detects cognitive loops or shortcut attempts, and equips teachers with real-time class diagnostics—while supporting **offline 3T (Terdepan, Terluar, Tertinggal)** learning in low-connectivity regions with `0 KB` mobile data usage.
+
+---
+
+## 🏆 Built for `#BuildHybridAI 2026` (Submission Disclosure)
+
+Per the official hackathon guidelines regarding pre-existing foundations, here is a transparent breakdown of what existed prior to November 11, 2026 vs. what was built specifically during the **#BuildHybridAI 2026** hackathon window (**November 12 – November 30, 2026**):
+
+- **Pre-existing foundation (Oct 15, 2026):** Local Python FastAPI web prototype (`backend/` + initial `frontend/`) with the *Kurikulum Merdeka* problem bank and server-side LLM endpoints.
+- **Built new during `#BuildHybridAI 2026` (Nov 12 – Nov 30, 2026):**
+  1. **Native Android App (`android/`) in Kotlin + Jetpack Compose:** Built from scratch with 4-tab Role-Based Access Control (`Belajar`, `Coretan`, `Guru`, `Hybrid AI`), 60fps state-driven Tutor Avatar (`IDLE` → `LISTENING` → `THINKING_LOCAL` → `THINKING_CLOUD` → `CELEBRATING`), millimeter-grid `Coretan` scratchpad, math symbol keyboard, and persistent chat history.
+  2. **Firebase AI Logic Hybrid Inference (Android + Chrome Web):** Full client-side hybrid routing (`PREFER_ON_DEVICE`, `ONLY_ON_DEVICE`, `PREFER_IN_CLOUD`, `ONLY_IN_CLOUD`) across **Android AICore Gemini Nano** (`com.google.firebase:firebase-ai` + `firebase-ai-ondevice`) and **Chrome Built-in AI** (`firebase/ai` v12.5), reading real `InferenceSource` (`ON_DEVICE` vs. `IN_CLOUD`) telemetry and escalating multimodal handwriting/photos to Cloud Gemini.
+  3. **Firebase Remote Config, App Check, Auth & Cloud Firestore Sync:** Dynamic hybrid model/mode governance via **Firebase Remote Config**, API protection via **Firebase App Check** (Play Integrity + reCAPTCHA Enterprise + Debug Provider), native Google / `belajar.id` Sign-In via **AndroidX Credential Manager**, and **real-time Firestore classroom intervention alerts** secured by hardened RBAC [`firestore.rules`](firestore.rules).
+  4. **Serverless Firebase Hosting & Offline 3T Mode:** Zero-backend Firebase Hosting web deployment (auto-configuring via `/__/firebase/init.json` + static curriculum fallback), Offline 3T zero-quota student mode, on-device **ML Kit GenAI Speech Recognition & Math-Aware TTS**, and instant **Bilingual (`ID | EN`)** switching.
 
 ---
 
@@ -189,7 +206,9 @@ In the web app's **Pengaturan AI & Model** tab, select **Local SLM (Edge / Offli
 
 ---
 
-## 🤝 Contributing & Open-Source Notes
+## 🤝 Contributing & License
+- **License**: Distributed under the **Apache License 2.0**. See [`LICENSE`](LICENSE) for full terms.
 - **Never commit secrets**: `.env`, `google-services.json`, `.firebaserc`, keystores, and local `*.db` files are ignored via `.gitignore`—keep them out of version control.
+- **Firebase Hosting (Serverless Web Demo)**: Deploy the static web client + Firestore rules in one command via `firebase deploy --only hosting,firestore:rules`. When hosted on Firebase (`*.web.app`), the web client automatically loads `/__/firebase/init.json` and the bundled curriculum JSON so Firebase AI Logic Hybrid Inference works out-of-the-box without requiring the Python backend.
 - **Security Rules**: Any changes to Firestore collections must be reflected in [`firestore.rules`](firestore.rules) to preserve Student/Teacher RBAC isolation.
 - Contributions aligned with Kurikulum Merdeka pedagogy, accessibility (3T / low-bandwidth optimization), and on-device inference are very welcome!
