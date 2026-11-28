@@ -28,14 +28,27 @@
     
     <!-- Brand Identity & Kurikulum Merdeka Crest -->
     <div class="flex items-center gap-3">
-      <div id="header-tutor-avatar" data-state="IDLE" class="tutor-avatar-shell brand-glyph w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-md shadow-blue-900/15 shrink-0 ring-1 ring-black/5" title="Status Guru-Sobat AI">
+      <div id="header-tutor-avatar" data-state="IDLE" class="tutor-avatar-shell w-10 h-10 flex items-center justify-center text-white shrink-0" title="Status Guru-Sobat AI">
         <span class="tutor-avatar-ring" aria-hidden="true"></span>
-        <!-- Bespoke Geometric Compass & Angle SVG -->
-        <svg class="w-5 h-5 text-white relative z-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21.5 21L12 3 2.5 21"/>
-          <path d="M6 14h12"/>
-          <circle cx="12" cy="7" r="1.5" fill="currentColor"/>
-        </svg>
+        <span class="tutor-avatar-sparkles" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </span>
+        <div class="tutor-avatar-core">
+          <!-- IDLE / CELEBRATING: Expressive blinking eyes + math compass smile -->
+          <svg class="avatar-motif avatar-motif-face w-6 h-6" viewBox="0 0 24 24" fill="none">
+            <rect class="avatar-eye" x="7" y="8" width="2.6" height="3.2" rx="1.3" fill="currentColor"/>
+            <rect class="avatar-eye" x="14.4" y="8" width="2.6" height="3.2" rx="1.3" fill="currentColor"/>
+            <path d="M8.5 14.5C9.6 16.1 14.4 16.1 15.5 14.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <!-- LISTENING: 3 reactive vertical waveform bars inside icon -->
+          <div class="avatar-motif avatar-motif-listen" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+          <!-- THINKING_LOCAL / THINKING_CLOUD: 3 orbiting neural nodes inside icon -->
+          <div class="avatar-motif avatar-motif-orbit" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+        </div>
       </div>
       <div>
         <div class="flex items-center gap-2">
