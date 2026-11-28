@@ -40,6 +40,41 @@ const StudentApp = {
     }
   },
 
+  renderUserAvatarHtml() {
+    return `
+      <div class="w-9 h-9 rounded-full bg-gradient-to-br from-blue-700 via-indigo-600 to-indigo-700 text-white flex items-center justify-center shrink-0 shadow-sm ring-2 ring-blue-100 mt-0.5" aria-label="Siswa">
+        <svg class="w-4.5 h-4.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+          <path d="M6 12v5c3 3 9 3 12 0v-5"/>
+        </svg>
+      </div>
+    `;
+  },
+
+  renderTutorAvatarHtml(state = 'IDLE') {
+    return `
+      <div data-state="${state}" class="chat-tutor-avatar tutor-avatar-shell w-9 h-9 flex items-center justify-center text-white shrink-0 mt-0.5" aria-label="Guru-Sobat">
+        <span class="tutor-avatar-ring" aria-hidden="true"></span>
+        <span class="tutor-avatar-sparkles" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </span>
+        <div class="tutor-avatar-core">
+          <svg class="avatar-motif avatar-motif-face w-5 h-5" viewBox="0 0 24 24" fill="none">
+            <rect class="avatar-eye" x="7" y="8" width="2.6" height="3.2" rx="1.3" fill="currentColor"/>
+            <rect class="avatar-eye" x="14.4" y="8" width="2.6" height="3.2" rx="1.3" fill="currentColor"/>
+            <path d="M8.5 14.5C9.6 16.1 14.4 16.1 15.5 14.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <div class="avatar-motif avatar-motif-listen" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+          <div class="avatar-motif avatar-motif-orbit" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+        </div>
+      </div>
+    `;
+  },
+
   triggerMasteryCelebration() {
     this.masteryCount = (this.masteryCount || 0) + 1;
     const badge = document.getElementById('mastery-streak-badge');
@@ -772,16 +807,9 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
     const msgDiv = document.createElement('div');
     msgDiv.className = `chat-msg-row flex gap-3.5 mb-4 ${role === 'user' ? 'justify-end' : 'justify-start'}`;
 
-    const avatar = role === 'user' 
-      ? `<div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-700 to-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-sm">
-           👤
-         </div>`
-      : `<div class="relative shrink-0">
-           <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-800 to-teal-700 text-white flex items-center justify-center font-bold text-sm shadow-sm ring-2 ring-blue-50">
-             📐
-           </div>
-           <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white"></span>
-         </div>`;
+    const avatar = role === 'user'
+      ? this.renderUserAvatarHtml()
+      : this.renderTutorAvatarHtml('IDLE');
 
     if (role === 'user') {
       msgDiv.innerHTML = `
@@ -991,15 +1019,14 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
     // Create streaming placeholder card
     const streamInner = document.getElementById('chat-stream-inner');
     
+    const fbCfg = window.FirebaseHybridAI?.getConfig?.();
+    const isLocalMode = !fbCfg || fbCfg.inferenceMode === 'prefer_on_device' || fbCfg.inferenceMode === 'only_on_device';
+    const thinkingAvatarState = isLocalMode ? 'THINKING_LOCAL' : 'THINKING_CLOUD';
+
     const assistantDiv = document.createElement('div');
     assistantDiv.className = 'chat-msg-row flex gap-3.5 mb-4 justify-start';
     assistantDiv.innerHTML = `
-      <div class="relative shrink-0">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-800 to-teal-700 text-white flex items-center justify-center font-bold text-sm shadow-sm ring-2 ring-blue-50">
-          📐
-        </div>
-        <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white"></span>
-      </div>
+      ${this.renderTutorAvatarHtml(thinkingAvatarState)}
       <div class="chat-bubble-assistant text-slate-800 p-4 md:p-5 max-w-[90%] md:max-w-[85%]">
         <div class="flex items-center justify-between gap-2 mb-2 pb-1.5 border-b border-slate-100">
           <span class="text-[11px] font-bold text-blue-800 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-100 flex items-center gap-1.5">
@@ -1025,10 +1052,9 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
     this.scrollToBottom(true);
 
     const contentContainer = assistantDiv.querySelector('.message-content');
+    const bubbleAvatar = assistantDiv.querySelector('.chat-tutor-avatar');
     this.isStreaming = true;
-    const fbCfg = window.FirebaseHybridAI?.getConfig?.();
-    const isLocalMode = !fbCfg || fbCfg.inferenceMode === 'prefer_on_device' || fbCfg.inferenceMode === 'only_on_device';
-    this.setTutorAvatarState(isLocalMode ? 'THINKING_LOCAL' : 'THINKING_CLOUD');
+    this.setTutorAvatarState(thinkingAvatarState);
     let fullReply = '';
     let guardrailTriggered = false;
 
@@ -1325,6 +1351,9 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
       streamCompleted = true;
       cancelPendingStreamRender();
       this.isStreaming = false;
+      if (bubbleAvatar) {
+        bubbleAvatar.setAttribute('data-state', 'IDLE');
+      }
       if (!this.isListening && document.getElementById('header-tutor-avatar')?.getAttribute('data-state') !== 'CELEBRATING') {
         this.setTutorAvatarState('IDLE');
       }
@@ -2072,12 +2101,7 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
     const loadingDiv = document.createElement('div');
     loadingDiv.className = 'chat-msg-row flex gap-3.5 mb-4 justify-start';
     loadingDiv.innerHTML = `
-      <div class="relative shrink-0">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-800 to-teal-700 text-white flex items-center justify-center font-bold text-sm shadow-sm ring-2 ring-blue-50">
-          📐
-        </div>
-        <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white"></span>
-      </div>
+      ${this.renderTutorAvatarHtml('THINKING_CLOUD')}
       <div class="chat-bubble-assistant text-slate-800 p-4 border border-slate-200 bg-white shadow-2xs">
         <div class="flex items-center gap-2 text-xs font-semibold text-blue-700">
           <span class="animate-spin">⏳</span> Guru-Sobat sedang memeriksa goresan rumus & langkah perhitunganmu...
