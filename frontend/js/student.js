@@ -42,8 +42,9 @@ const StudentApp = {
 
   renderUserAvatarHtml() {
     return `
-      <div class="w-9 h-9 rounded-full bg-gradient-to-br from-blue-700 via-indigo-600 to-indigo-700 text-white flex items-center justify-center shrink-0 shadow-sm ring-2 ring-blue-100 mt-0.5" aria-label="Siswa">
-        <svg class="w-4.5 h-4.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <div class="student-chat-avatar" aria-label="Siswa">
+        <img src="./vendor/student-avatar.png" alt="Siswa" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
+        <svg style="display:none" class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
           <path d="M6 12v5c3 3 9 3 12 0v-5"/>
         </svg>
