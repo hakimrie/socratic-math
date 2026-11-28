@@ -4,23 +4,34 @@ const SettingsManager = {
   PROVIDER_STORAGE_KEY: 'guru_sobat_provider_mode',
 
   isFirebaseHybridActive() {
-    return localStorage.getItem(this.PROVIDER_STORAGE_KEY) === 'firebase_hybrid';
+    if (window.isStaticFirebaseHosting?.()) {
+      return true;
+    }
+    const saved = localStorage.getItem(this.PROVIDER_STORAGE_KEY);
+    if (saved) return saved === 'firebase_hybrid';
+    return Boolean(window.FirebaseHybridAI?.isConfigured?.());
   },
 
   async init() {
+    if (window.FirebaseHybridAI?.autoInitFromHosting) {
+      await window.FirebaseHybridAI.autoInitFromHosting();
+    }
     await this.loadSettings();
     this.bindEvents();
     this.refreshChromeNanoStatus();
   },
 
   async loadSettings() {
-    try {
-      const res = await fetch('/api/settings');
-      if (res.ok) {
-        this.currentConfig = await res.json();
+    if (!window.isStaticFirebaseHosting?.()) {
+      try {
+        const res = await fetch('/api/settings');
+        const ctype = res.headers.get('content-type') || '';
+        if (res.ok && ctype.includes('json')) {
+          this.currentConfig = await res.json();
+        }
+      } catch (e) {
+        console.warn("Backend settings unavailable, using client-side defaults:", e);
       }
-    } catch (e) {
-      console.warn("Backend settings unavailable, using client-side defaults:", e);
     }
     if (!this.currentConfig) {
       this.currentConfig = { llm_provider: 'firebase_hybrid', gemini_model: 'gemini-3.8-flash', local_slm_model: 'gemma-2-2b-it' };
@@ -39,12 +50,29 @@ const SettingsManager = {
     if (res.supported && (res.status === 'available' || res.status === 'readily')) {
       pill.className = 'text-xs bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-emerald-200';
       pill.textContent = '🟢 Chrome Gemini Nano: Siap (On-Device)';
+      pill.onclick = null;
     } else if (res.supported && (res.status === 'downloadable' || res.status === 'downloading' || res.status === 'after-download')) {
-      pill.className = 'text-xs bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-amber-200';
-      pill.textContent = `⏳ Chrome Gemini Nano: ${res.status}`;
+      pill.className = 'text-xs bg-amber-100 hover:bg-amber-200 text-amber-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-amber-300 cursor-pointer transition';
+      pill.title = 'Klik untuk memantau persentase unduhan Gemini Nano (atau cek chrome://on-device-internals)';
+      pill.textContent = `⏳ Chrome Gemini Nano: ${res.status} (Klik Cek % / Cloud Aktif)`;
+      pill.onclick = async () => {
+        pill.textContent = '⏳ Memantau unduhan Nano (cek juga chrome://on-device-internals)...';
+        const mon = await window.FirebaseHybridAI.monitorChromeNanoDownload((prog) => {
+          if (prog.status === 'available') {
+            pill.className = 'text-xs bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-emerald-200';
+            pill.textContent = '🟢 Chrome Gemini Nano: Siap (100%)';
+          } else {
+            pill.textContent = `⏳ Mengunduh Gemini Nano: ${prog.percent}%`;
+          }
+        });
+        if (!mon.success && mon.error) {
+          pill.textContent = `⚠️ Nano: ${mon.error.slice(0, 48)}`;
+        }
+      };
     } else {
       pill.className = 'text-xs bg-blue-50 text-blue-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-blue-200';
       pill.textContent = '☁️ Nano Tidak Terdeteksi (Auto Cloud Fallback)';
+      pill.onclick = null;
     }
   },
 
@@ -91,12 +119,14 @@ const SettingsManager = {
       const modeEl = document.getElementById('setting-firebase-mode');
       const modelEl = document.getElementById('setting-firebase-model');
       const appCheckEl = document.getElementById('setting-firebase-appcheck');
+      const appCheckProvEl = document.getElementById('setting-firebase-appcheck-provider');
       if (jsonEl && fbCfg.firebaseConfig && !jsonEl.value) {
         jsonEl.value = JSON.stringify(fbCfg.firebaseConfig, null, 2);
       }
       if (modeEl) modeEl.value = fbCfg.inferenceMode || 'prefer_on_device';
       if (modelEl) modelEl.value = fbCfg.cloudModel || 'gemini-3.8-flash';
       if (appCheckEl && fbCfg.appCheckSiteKey) appCheckEl.value = fbCfg.appCheckSiteKey;
+      if (appCheckProvEl) appCheckProvEl.value = fbCfg.appCheckProvider || 'enterprise';
     }
 
     // Gemini inputs
@@ -167,6 +197,8 @@ const SettingsManager = {
         const mode = document.getElementById('setting-firebase-mode').value;
         const model = document.getElementById('setting-firebase-model').value;
         const appCheckKey = document.getElementById('setting-firebase-appcheck').value.trim();
+        const appCheckProvEl = document.getElementById('setting-firebase-appcheck-provider');
+        const appCheckProvider = appCheckProvEl ? appCheckProvEl.value : 'enterprise';
 
         let parsedConfig = null;
         if (jsonRaw) {
@@ -185,7 +217,9 @@ const SettingsManager = {
             ...(parsedConfig ? { firebaseConfig: parsedConfig } : {}),
             inferenceMode: mode,
             cloudModel: model,
-            appCheckSiteKey: appCheckKey
+            appCheckSiteKey: appCheckKey,
+            appCheckProvider,
+            userSelectedAppCheckProvider: true
           });
         }
         localStorage.setItem(this.PROVIDER_STORAGE_KEY, 'firebase_hybrid');
@@ -197,7 +231,7 @@ const SettingsManager = {
       });
     }
 
-    // Test Firebase Hybrid Inference
+    // Test Firebase Hybrid Inference (auto-applies current form selections before testing)
     const btnTestFirebase = document.getElementById('btn-test-firebase');
     if (btnTestFirebase) {
       btnTestFirebase.addEventListener('click', async () => {
@@ -209,6 +243,29 @@ const SettingsManager = {
           statusBox.innerHTML = '<div class="text-rose-700">Module FirebaseHybridAI belum dimuat.</div>';
           return;
         }
+
+        const jsonRaw = document.getElementById('setting-firebase-json')?.value?.trim() || '';
+        const mode = document.getElementById('setting-firebase-mode')?.value || 'prefer_on_device';
+        const model = document.getElementById('setting-firebase-model')?.value || 'gemini-3.8-flash';
+        const appCheckKey = document.getElementById('setting-firebase-appcheck')?.value?.trim() || '';
+        const appCheckProvEl = document.getElementById('setting-firebase-appcheck-provider');
+        const appCheckProvider = appCheckProvEl ? appCheckProvEl.value : 'enterprise';
+        let parsedConfig = null;
+        if (jsonRaw) {
+          try {
+            parsedConfig = JSON.parse(jsonRaw);
+          } catch (_) {}
+        }
+        window.FirebaseHybridAI.saveConfig({
+          ...(parsedConfig ? { firebaseConfig: parsedConfig } : {}),
+          inferenceMode: mode,
+          cloudModel: model,
+          appCheckSiteKey: appCheckKey,
+          appCheckProvider,
+          userSelectedAppCheckProvider: true
+        });
+        localStorage.setItem(this.PROVIDER_STORAGE_KEY, 'firebase_hybrid');
+        await this.loadSettings();
 
         const res = await window.FirebaseHybridAI.testConnection();
         if (res.success) {

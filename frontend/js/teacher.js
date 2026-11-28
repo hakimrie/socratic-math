@@ -22,10 +22,22 @@ const TeacherDashboard = {
 
   async loadOverview() {
     try {
-      const res = await fetch('/api/teacher/overview');
-      if (!res.ok) return;
-      const data = await res.json();
-      
+      let data = null;
+      if (!window.isStaticFirebaseHosting?.()) {
+        try {
+          const res = await fetch('/api/teacher/overview');
+          const ctype = res.headers.get('content-type') || '';
+          if (res.ok && ctype.includes('json')) {
+            data = await res.json();
+          }
+        } catch (_) {}
+      }
+
+      if (!data && window.FirebaseHybridAI?.getOverviewStats) {
+        data = window.FirebaseHybridAI.getOverviewStats();
+      }
+      if (!data) return;
+
       const elSessions = document.getElementById('stat-total-sessions');
       const elTurns = document.getElementById('stat-total-turns');
       const elAlerts = document.getElementById('stat-active-alerts');
@@ -42,9 +54,26 @@ const TeacherDashboard = {
 
   async loadAlerts() {
     try {
-      const res = await fetch('/api/teacher/alerts');
-      if (!res.ok) return;
-      const alerts = await res.json();
+      let alerts = null;
+      let isLocalFallback = false;
+      if (!window.isStaticFirebaseHosting?.()) {
+        try {
+          const res = await fetch('/api/teacher/alerts');
+          const ctype = res.headers.get('content-type') || '';
+          if (res.ok && ctype.includes('json')) {
+            alerts = await res.json();
+          }
+        } catch (_) {}
+      }
+
+      if (!alerts && window.FirebaseHybridAI?.getLocalAlerts) {
+        alerts = window.FirebaseHybridAI.getLocalAlerts();
+        isLocalFallback = true;
+      } else if (alerts && window.SettingsManager?.isFirebaseHybridActive?.() && window.FirebaseHybridAI?.getLocalAlerts) {
+        const localOnly = window.FirebaseHybridAI.getLocalAlerts().filter(a => !String(a.id).startsWith('seed_'));
+        alerts = [...localOnly, ...alerts];
+      }
+      if (!alerts) return;
       const container = document.getElementById('teacher-alerts-container');
       if (!container) return;
 
@@ -98,7 +127,13 @@ const TeacherDashboard = {
       container.querySelectorAll('.btn-resolve').forEach(btn => {
         btn.addEventListener('click', async (e) => {
           const alertId = e.target.getAttribute('data-id');
-          await fetch(`/api/teacher/alerts/${alertId}/resolve`, { method: 'POST' });
+          if (isLocalFallback || String(alertId).startsWith('alert_') || String(alertId).startsWith('seed_')) {
+            window.FirebaseHybridAI?.resolveLocalAlert?.(alertId);
+          } else {
+            try {
+              await fetch(`/api/teacher/alerts/${alertId}/resolve`, { method: 'POST' });
+            } catch (_) {}
+          }
           await this.loadAlerts();
           await this.loadOverview();
         });
@@ -111,9 +146,21 @@ const TeacherDashboard = {
 
   async loadHeatmap() {
     try {
-      const res = await fetch('/api/teacher/heatmap');
-      if (!res.ok) return;
-      const data = await res.json();
+      let data = null;
+      if (!window.isStaticFirebaseHosting?.()) {
+        try {
+          const res = await fetch('/api/teacher/heatmap');
+          const ctype = res.headers.get('content-type') || '';
+          if (res.ok && ctype.includes('json')) {
+            data = await res.json();
+          }
+        } catch (_) {}
+      }
+
+      if (!data && window.FirebaseHybridAI?.getHeatmapStats) {
+        data = window.FirebaseHybridAI.getHeatmapStats();
+      }
+      if (!data) return;
       const container = document.getElementById('misconception-heatmap-container');
       if (!container) return;
 
@@ -189,17 +236,43 @@ const TeacherDashboard = {
         `;
 
         try {
-          const res = await fetch('/api/teacher/copilot', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              fase_id: fase,
-              topic_name: topic,
-              request_type: docType,
-              max_tokens: maxTokens
-            })
-          });
-          const data = await res.json();
+          let data = null;
+          const useFirebaseHybrid = window.SettingsManager?.isFirebaseHybridActive?.() && window.FirebaseHybridAI?.isConfigured?.();
+          if (useFirebaseHybrid && window.FirebaseHybridAI?.generateLessonCoPilot) {
+            data = await window.FirebaseHybridAI.generateLessonCoPilot({
+              faseId: fase,
+              topicName: topic,
+              requestType: docType
+            });
+          } else {
+            try {
+              const res = await fetch('/api/teacher/copilot', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  fase_id: fase,
+                  topic_name: topic,
+                  request_type: docType,
+                  max_tokens: maxTokens
+                })
+              });
+              const ctype = res.headers.get('content-type') || '';
+              if (res.ok && ctype.includes('json')) {
+                data = await res.json();
+              }
+            } catch (_) {}
+
+            if (!data && window.FirebaseHybridAI?.generateLessonCoPilot) {
+              data = await window.FirebaseHybridAI.generateLessonCoPilot({
+                faseId: fase,
+                topicName: topic,
+                requestType: docType
+              });
+            }
+          }
+          if (!data || !data.content) {
+            throw new Error("Layanan Lesson Co-Pilot belum terkonfigurasi.");
+          }
           resultContent.innerHTML = typeof formatMathAndMarkdown === 'function' 
             ? formatMathAndMarkdown(data.content) 
             : (typeof marked !== 'undefined' ? marked.parse(data.content) : data.content);

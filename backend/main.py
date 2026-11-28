@@ -32,10 +32,14 @@ app.include_router(teacher_router)
 app.include_router(curriculum_router)
 app.include_router(settings_router)
 
-# Mount Frontend Static Directory
+# Mount Frontend Static Directory (supports both /static/... and relative ./vendor, ./css, ./js paths)
 FRONTEND_DIR = BASE_DIR / "frontend"
 if FRONTEND_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
+    for subdir in ("vendor", "css", "js"):
+        sub_path = FRONTEND_DIR / subdir
+        if sub_path.exists():
+            app.mount(f"/{subdir}", StaticFiles(directory=str(sub_path)), name=subdir)
 
     @app.get("/")
     async def serve_index():

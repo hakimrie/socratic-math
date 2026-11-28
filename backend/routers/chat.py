@@ -345,3 +345,18 @@ async def delete_chat_session(session_id: str):
     conn.close()
     return {"success": True, "deleted_session_id": session_id}
 
+
+@router.delete("/sessions")
+async def delete_all_chat_sessions():
+    """
+    Deletes all saved chat sessions and their associated interaction logs.
+    """
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM interaction_logs")
+    cursor.execute("DELETE FROM student_sessions")
+    cursor.execute("DELETE FROM teacher_alerts")
+    conn.commit()
+    conn.close()
+    return {"success": True}
+

@@ -6,18 +6,18 @@
   <title>Guru-Sobat &bull; Socratic Math AI (Nusantara Edu-Edge)</title>
   
   <!-- Precompiled Offline Tailwind CSS (Zero Runtime JIT Overhead & 100% Offline ANBK Ready) -->
-  <link rel="stylesheet" href="/static/vendor/tailwind.min.css?v=4.0">
+  <link rel="stylesheet" href="./vendor/tailwind.min.css?v=4.0">
   
   <!-- Local Vendor KaTeX CSS & JS for High-Fidelity Offline Math Rendering -->
-  <link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
-  <script src="/static/vendor/katex/katex.min.js"></script>
-  <script src="/static/vendor/katex/auto-render.min.js"></script>
+  <link rel="stylesheet" href="./vendor/katex/katex.min.css">
+  <script src="./vendor/katex/katex.min.js"></script>
+  <script src="./vendor/katex/auto-render.min.js"></script>
   
   <!-- Local Vendor Marked.js for Markdown -->
-  <script src="/static/vendor/marked/marked.min.js"></script>
+  <script src="./vendor/marked/marked.min.js"></script>
   
   <!-- App Stylesheet -->
-  <link rel="stylesheet" href="/static/css/style.css?v=4.0">
+  <link rel="stylesheet" href="./css/style.css?v=4.1">
 </head>
 <body class="bg-slate-50 text-slate-800 flex flex-col h-screen overflow-hidden antialiased">
 
@@ -481,9 +481,12 @@
         </div>
 
         <!-- Footer -->
-        <div class="p-3 border-t border-slate-200 bg-slate-50 text-[11px] text-slate-500 flex items-center justify-between">
-          <span>Semua diskusi tersimpan otomatis</span>
+        <div class="p-3 border-t border-slate-200 bg-slate-50 text-[11px] text-slate-500 flex items-center justify-between gap-2">
           <span class="font-semibold text-slate-700" id="history-total-count">0 sesi</span>
+          <button id="btn-delete-all-history" type="button" class="hidden text-[11px] font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2 py-1 rounded-lg transition cursor-pointer flex items-center gap-1" title="Hapus seluruh riwayat percakapan">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            <span>Hapus Semua</span>
+          </button>
         </div>
       </aside>
 
@@ -750,11 +753,18 @@
               <select id="setting-firebase-model" class="custom-select w-full font-mono text-xs">
                 <option value="gemini-3.8-flash">gemini-3.8-flash</option>
                 <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+                <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
               </select>
             </div>
             <div>
-              <label for="setting-firebase-appcheck" class="block text-xs font-semibold text-slate-600 mb-1">App Check reCAPTCHA Key (Opsional)</label>
-              <input type="text" id="setting-firebase-appcheck" placeholder="Site key reCAPTCHA Enterprise" class="w-full text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <label for="setting-firebase-appcheck" class="block text-xs font-semibold text-slate-600 mb-1">App Check reCAPTCHA Site Key</label>
+              <div class="flex gap-1.5">
+                <select id="setting-firebase-appcheck-provider" class="custom-select font-mono text-[11px] w-28 shrink-0" title="Tipe Provider reCAPTCHA">
+                  <option value="enterprise">Enterprise</option>
+                  <option value="v3">reCAPTCHA v3</option>
+                </select>
+                <input type="text" id="setting-firebase-appcheck" placeholder="6Lc... (Site Key)" class="w-full text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              </div>
             </div>
           </div>
 
@@ -895,12 +905,26 @@
   <!-- NON-BLOCKING TOAST NOTIFICATION CONTAINER -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none" aria-live="polite"></div>
 
+  <!-- CONFIRM DELETE CHAT HISTORY MODAL -->
+  <dialog id="confirm-delete-history-dialog" class="confirm-history-dialog rounded-2xl border border-slate-200 bg-white p-5 shadow-xl max-w-sm w-[calc(100%-2rem)] text-slate-800" aria-labelledby="confirm-delete-history-title">
+    <h1 id="confirm-delete-history-title" class="text-base font-bold text-slate-900 mb-2">Hapus Riwayat Percakapan?</h1>
+    <p id="confirm-delete-history-body" class="text-xs text-slate-600 leading-relaxed mb-4">Riwayat percakapan ini akan dihapus secara permanen.</p>
+    <form method="dialog" class="flex items-center justify-end gap-2">
+      <button type="submit" value="cancel" autofocus class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition cursor-pointer">
+        Batal
+      </button>
+      <button type="submit" value="delete" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 transition cursor-pointer">
+        Hapus
+      </button>
+    </form>
+  </dialog>
+
   <!-- APPLICATION SCRIPTS -->
-  <script src="/static/js/i18n.js?v=1.0"></script>
-  <script type="module" src="/static/js/firebase-hybrid.js?v=1.1"></script>
-  <script src="/static/js/student.js?v=4.3"></script>
-  <script src="/static/js/teacher.js?v=4.2"></script>
-  <script src="/static/js/settings.js?v=4.3"></script>
-  <script src="/static/js/app.js?v=4.2"></script>
+  <script src="./js/i18n.js?v=1.0"></script>
+  <script type="module" src="./js/firebase-hybrid.js?v=2.0"></script>
+  <script src="./js/student.js?v=4.8"></script>
+  <script src="./js/teacher.js?v=4.5"></script>
+  <script src="./js/settings.js?v=5.1"></script>
+  <script src="./js/app.js?v=4.3"></script>
 </body>
 </html>

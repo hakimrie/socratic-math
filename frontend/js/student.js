@@ -68,9 +68,24 @@ const StudentApp = {
 
   async loadCurriculum() {
     try {
-      const res = await fetch('/api/curriculum/fases');
-      if (!res.ok) throw new Error("Gagal mengambil data kurikulum");
-      this.fasesData = await res.json();
+      let data = null;
+      if (!window.isStaticFirebaseHosting?.()) {
+        try {
+          const res = await fetch('/api/curriculum/fases');
+          const ctype = res.headers.get('content-type') || '';
+          if (res.ok && ctype.includes('json')) {
+            data = await res.json();
+          }
+        } catch (_) {}
+      }
+
+      if (!data) {
+        const staticRes = await fetch('./vendor/curriculum-fases.json');
+        if (!staticRes.ok) throw new Error("Gagal mengambil data kurikulum");
+        data = await staticRes.json();
+      }
+
+      this.fasesData = data;
       this.renderFaseDropdown();
       this.updateTopics();
     } catch (e) {
@@ -108,27 +123,31 @@ const StudentApp = {
 
   updateTopics() {
     const faseObj = this.fasesData[this.currentFase];
+    if (!faseObj) return;
+
     const topicSelect = document.getElementById('topic-select');
-    if (!faseObj || !topicSelect) return;
-
-    topicSelect.innerHTML = '';
     let found = false;
-    faseObj.topics.forEach((t, idx) => {
-      const opt = document.createElement('option');
-      opt.value = t.id;
-      opt.textContent = t.name;
-      if (t.id === this.currentTopicId) {
-        opt.selected = true;
-        found = true;
-      }
-      topicSelect.appendChild(opt);
-    });
+    if (topicSelect) {
+      topicSelect.innerHTML = '';
+      (faseObj.topics || []).forEach((t) => {
+        const opt = document.createElement('option');
+        opt.value = t.id;
+        opt.textContent = t.name;
+        if (t.id === this.currentTopicId) {
+          opt.selected = true;
+          found = true;
+        }
+        topicSelect.appendChild(opt);
+      });
+    } else {
+      found = Boolean((faseObj.topics || []).find(t => t.id === this.currentTopicId));
+    }
 
-    if (!found && faseObj.topics.length > 0) {
+    if (!found && faseObj.topics && faseObj.topics.length > 0) {
       this.currentTopicId = faseObj.topics[0].id;
       this.currentTopicName = faseObj.topics[0].name;
-      if (topicSelect.options.length > 0) topicSelect.selectedIndex = 0;
-    } else {
+      if (topicSelect && topicSelect.options.length > 0) topicSelect.selectedIndex = 0;
+    } else if (faseObj.topics) {
       const activeT = faseObj.topics.find(t => t.id === this.currentTopicId);
       if (activeT) this.currentTopicName = activeT.name;
     }
@@ -328,6 +347,36 @@ const StudentApp = {
     }
   },
 
+  getLocalWebSessions() {
+    try {
+      const raw = localStorage.getItem('guru_sobat_web_sessions');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  },
+
+  persistLocalWebSession() {
+    if (!this.sessionId || this.messages.length === 0) return;
+    try {
+      const map = this.getLocalWebSessions();
+      const now = new Date().toISOString();
+      const existing = map[this.sessionId];
+      const lastUserOrAssistant = [...this.messages].reverse()[0]?.content || 'Sesi belajar';
+      map[this.sessionId] = {
+        session_id: this.sessionId,
+        fase_id: this.currentFase,
+        topic_id: this.currentTopicId,
+        created_at: existing?.created_at || now,
+        updated_at: now,
+        turns_count: this.messages.filter(m => m.role === 'user').length,
+        last_message: lastUserOrAssistant,
+        messages: this.messages
+      };
+      localStorage.setItem('guru_sobat_web_sessions', JSON.stringify(map));
+    } catch {}
+  },
+
   async restoreSessionHistory() {
     if (!this.sessionId) {
       this.addWelcomeMessage();
@@ -335,15 +384,26 @@ const StudentApp = {
     }
 
     try {
-      const res = await fetch(`/api/chat/sessions/${this.sessionId}/messages`);
-      if (!res.ok) {
-        this.addWelcomeMessage();
-        return;
+      let messages = null;
+      let sessionInfo = {};
+      if (!window.isStaticFirebaseHosting?.()) {
+        try {
+          const res = await fetch(`/api/chat/sessions/${this.sessionId}/messages`);
+          const ctype = res.headers.get('content-type') || '';
+          if (res.ok && ctype.includes('json')) {
+            const data = await res.json();
+            messages = data.messages || [];
+            sessionInfo = data.session || {};
+          }
+        } catch (_) {}
       }
 
-      const data = await res.json();
-      const messages = data.messages || [];
-      const sessionInfo = data.session || {};
+      if (!messages) {
+        const localMap = this.getLocalWebSessions();
+        const saved = localMap[this.sessionId];
+        messages = saved?.messages || [];
+        sessionInfo = saved || {};
+      }
 
       if (messages.length === 0) {
         this.addWelcomeMessage();
@@ -421,11 +481,28 @@ const StudentApp = {
     container.innerHTML = '<div class="text-xs text-slate-400 py-6 text-center animate-pulse">Memuat riwayat sesi...</div>';
 
     try {
-      const res = await fetch('/api/chat/sessions');
-      if (!res.ok) throw new Error("Gagal mengambil riwayat sesi");
-      const sessions = await res.json();
+      let sessions = null;
+      if (!window.isStaticFirebaseHosting?.()) {
+        try {
+          const res = await fetch('/api/chat/sessions');
+          const ctype = res.headers.get('content-type') || '';
+          if (res.ok && ctype.includes('json')) {
+            sessions = await res.json();
+          }
+        } catch (_) {}
+      }
+
+      if (!sessions) {
+        sessions = Object.values(this.getLocalWebSessions()).sort(
+          (a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0)
+        );
+      }
 
       if (totalCount) totalCount.textContent = `${sessions.length} sesi`;
+      const deleteAllBtn = document.getElementById('btn-delete-all-history');
+      if (deleteAllBtn) {
+        deleteAllBtn.classList.toggle('hidden', sessions.length === 0);
+      }
       this.updateSessionsCountBadge(sessions.length);
 
       if (sessions.length === 0) {
@@ -489,7 +566,11 @@ const StudentApp = {
         if (delBtn) {
           delBtn.addEventListener('click', async (e) => {
             e.stopPropagation();
-            if (confirm("Hapus riwayat sesi percakapan ini secara permanen?")) {
+            const confirmed = await this.confirmDeleteHistoryDialog(
+              'Hapus Riwayat Sesi?',
+              'Riwayat sesi percakapan ini akan dihapus secara permanen.'
+            );
+            if (confirmed) {
               await this.deleteSession(s.session_id);
             }
           });
@@ -515,9 +596,37 @@ const StudentApp = {
     this.updateSessionsCountBadge();
   },
 
+  confirmDeleteHistoryDialog(title, body) {
+    const dialog = document.getElementById('confirm-delete-history-dialog');
+    if (!dialog || typeof dialog.showModal !== 'function') {
+      return Promise.resolve(confirm(body));
+    }
+    const titleEl = document.getElementById('confirm-delete-history-title');
+    const bodyEl = document.getElementById('confirm-delete-history-body');
+    if (titleEl) titleEl.textContent = title;
+    if (bodyEl) bodyEl.textContent = body;
+
+    return new Promise((resolve) => {
+      dialog.returnValue = '';
+      dialog.addEventListener('close', () => {
+        const result = dialog.returnValue;
+        dialog.returnValue = '';
+        resolve(result === 'delete');
+      }, { once: true });
+      dialog.showModal();
+    });
+  },
+
   async deleteSession(sessionId) {
     try {
-      await fetch(`/api/chat/sessions/${sessionId}`, { method: 'DELETE' });
+      const map = this.getLocalWebSessions();
+      if (map[sessionId]) {
+        delete map[sessionId];
+        localStorage.setItem('guru_sobat_web_sessions', JSON.stringify(map));
+      }
+      try {
+        await fetch(`/api/chat/sessions/${sessionId}`, { method: 'DELETE' });
+      } catch (_) {}
       if (this.sessionId === sessionId) {
         this.startNewSession();
       } else {
@@ -525,6 +634,22 @@ const StudentApp = {
       }
     } catch (e) {
       console.error("Delete session error:", e);
+    }
+  },
+
+  async deleteAllSessions() {
+    try {
+      localStorage.removeItem('guru_sobat_web_sessions');
+      try {
+        await fetch('/api/chat/sessions', { method: 'DELETE' });
+      } catch (_) {}
+      this.startNewSession();
+      await this.loadHistorySessions();
+      if (typeof window.showToast === 'function') {
+        window.showToast('Semua riwayat percakapan telah dihapus.', 'info');
+      }
+    } catch (e) {
+      console.error("Delete all sessions error:", e);
     }
   },
 
@@ -542,18 +667,30 @@ const StudentApp = {
       return;
     }
 
-    try {
-      const res = await fetch('/api/chat/sessions');
-      if (res.ok) {
-        const data = await res.json();
-        if (data.length > 0) {
-          badge.textContent = data.length;
-          badge.classList.remove('hidden');
-        } else {
-          badge.classList.add('hidden');
+    if (!window.isStaticFirebaseHosting?.()) {
+      try {
+        const res = await fetch('/api/chat/sessions');
+        const ctype = res.headers.get('content-type') || '';
+        if (res.ok && ctype.includes('json')) {
+          const data = await res.json();
+          if (data.length > 0) {
+            badge.textContent = data.length;
+            badge.classList.remove('hidden');
+          } else {
+            badge.classList.add('hidden');
+          }
+          return;
         }
-      }
-    } catch {}
+      } catch {}
+    }
+
+    const localCount = Object.keys(this.getLocalWebSessions()).length;
+    if (localCount > 0) {
+      badge.textContent = localCount;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
   },
 
   addWelcomeMessage() {
@@ -661,11 +798,19 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
 
   updateSocraticStage(stageNum = null) {
     if (stageNum === null) {
-      // Automatically infer problem-solving stage from conversation depth
-      const userTurnCount = this.messages.filter(m => m.role === 'user').length;
-      if (userTurnCount <= 1) stageNum = 1;
-      else if (userTurnCount === 2) stageNum = 2;
-      else if (userTurnCount <= 4) stageNum = 3;
+      // Count genuine mathematical student turns (excluding "idk" / pure clue clicks / guardrail triggers)
+      const nonReasoning = new Set(['?', '??', 'idk', "i don't know", 'ga tau', 'gak tau', 'tidak tahu', 'bingung']);
+      const validTurns = this.messages.filter(m => {
+        if (m.role !== 'user') return false;
+        const clean = (m.content || '').trim().toLowerCase();
+        if (clean.length < 3 || nonReasoning.has(clean)) return false;
+        if (clean.startsWith('💡') || clean.startsWith('🍎')) return false;
+        if (window.FirebaseHybridAI?.evaluateGuardrail?.(clean)?.isBlocked) return false;
+        return true;
+      }).length;
+      if (validTurns <= 1) stageNum = 1;
+      else if (validTurns === 2) stageNum = 2;
+      else if (validTurns <= 4) stageNum = 3;
       else stageNum = 4;
     }
     this.currentSocraticStage = stageNum;
@@ -872,7 +1017,13 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
     };
 
     try {
-      const useFirebaseHybrid = window.SettingsManager?.isFirebaseHybridActive?.() && window.FirebaseHybridAI?.isConfigured?.();
+      if (window.isStaticFirebaseHosting?.() && window.FirebaseHybridAI?.autoInitFromHosting) {
+        await window.FirebaseHybridAI.autoInitFromHosting();
+      }
+      const useFirebaseHybrid = (
+        window.isStaticFirebaseHosting?.() ||
+        window.SettingsManager?.isFirebaseHybridActive?.()
+      ) && window.FirebaseHybridAI?.isConfigured?.();
 
       if (useFirebaseHybrid) {
         let inferenceSource = null;
@@ -926,6 +1077,7 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
         }
 
         this.messages.push({ role: 'assistant', content: fullReply });
+        this.persistLocalWebSession();
         this.attachAssistantQuickChips(assistantDiv.querySelector('.chat-bubble-assistant'));
         return;
       }
@@ -1520,6 +1672,20 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
       };
     }
 
+    const btnDeleteAllHistory = document.getElementById('btn-delete-all-history');
+    if (btnDeleteAllHistory) {
+      btnDeleteAllHistory.addEventListener('click', async (e) => {
+        e.preventDefault();
+        const confirmed = await this.confirmDeleteHistoryDialog(
+          'Hapus Semua Riwayat?',
+          'Seluruh riwayat percakapan akan dihapus secara permanen dan tidak dapat dikembalikan.'
+        );
+        if (confirmed) {
+          await this.deleteAllSessions();
+        }
+      });
+    }
+
     // Toggle History Drawer
     const btnToggleHistory = document.getElementById('btn-toggle-history');
     const btnCloseHistory = document.getElementById('btn-close-history');
@@ -1847,7 +2013,13 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
     this.scrollToBottom(true);
 
     try {
-      const useFirebaseHybrid = window.SettingsManager?.isFirebaseHybridActive?.() && window.FirebaseHybridAI?.isConfigured?.();
+      if (window.isStaticFirebaseHosting?.() && window.FirebaseHybridAI?.autoInitFromHosting) {
+        await window.FirebaseHybridAI.autoInitFromHosting();
+      }
+      const useFirebaseHybrid = (
+        window.isStaticFirebaseHosting?.() ||
+        window.SettingsManager?.isFirebaseHybridActive?.()
+      ) && window.FirebaseHybridAI?.isConfigured?.();
 
       let data;
       if (useFirebaseHybrid) {

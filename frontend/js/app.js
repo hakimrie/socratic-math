@@ -1,5 +1,10 @@
 // Main Application Orchestrator, Streaming-Safe Math Parser, TTS & Toast System
 
+// True when served from serverless static Firebase Hosting (*.web.app / *.firebaseapp.com)
+window.isStaticFirebaseHosting = function isStaticFirebaseHosting() {
+  return /\.(web\.app|firebaseapp\.com)$/i.test(window.location.hostname || '');
+};
+
 // Configure Marked.js to preserve single newlines (breaks: true) in chat dialogues
 function ensureMarkedBreaksConfigured() {
   if (typeof marked !== 'undefined' && !marked.__breaksConfigured) {
@@ -353,22 +358,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // Initialize Submodules independently
-  try {
-    if (window.StudentApp) await window.StudentApp.init();
-  } catch (err) {
-    console.error('Error initializing StudentApp:', err);
-  }
-
-  try {
-    if (window.SettingsManager) await window.SettingsManager.init();
-  } catch (err) {
-    console.error('Error initializing SettingsManager:', err);
-  }
-
-  try {
-    if (window.TeacherDashboard) await window.TeacherDashboard.init();
-  } catch (err) {
-    console.error('Error initializing TeacherDashboard:', err);
-  }
+  // Initialize Submodules in parallel so static hosting renders Problem Bank & Model Badge immediately
+  await Promise.allSettled([
+    window.SettingsManager ? window.SettingsManager.init() : Promise.resolve(),
+    window.StudentApp ? window.StudentApp.init() : Promise.resolve(),
+    window.TeacherDashboard ? window.TeacherDashboard.init() : Promise.resolve()
+  ]);
 });

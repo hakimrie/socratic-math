@@ -9,7 +9,7 @@
   font-style: normal;
   font-weight: 400 800;
   font-display: swap;
-  src: url('/static/vendor/fonts/PlusJakartaSans-Variable.woff2') format('woff2');
+  src: url('../vendor/fonts/PlusJakartaSans-Variable.woff2') format('woff2');
 }
 
 @font-face {
@@ -17,7 +17,7 @@
   font-style: normal;
   font-weight: 500 700;
   font-display: swap;
-  src: url('/static/vendor/fonts/SpaceGrotesk-Variable.woff2') format('woff2');
+  src: url('../vendor/fonts/SpaceGrotesk-Variable.woff2') format('woff2');
 }
 
 @font-face {
@@ -25,7 +25,7 @@
   font-style: normal;
   font-weight: 400 600;
   font-display: swap;
-  src: url('/static/vendor/fonts/JetBrainsMono-Variable.woff2') format('woff2');
+  src: url('../vendor/fonts/JetBrainsMono-Variable.woff2') format('woff2');
 }
 
 :root {
@@ -930,4 +930,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Native Modal Dialog Scroll Containment & Backdrop */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
 }
