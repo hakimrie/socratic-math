@@ -147,35 +147,56 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    // Whiteboard Scratchpad state
+    // Whiteboard Scratchpad state (snapshot-based Undo/Redo supports both drawing & erasing)
     val whiteboardStrokes = mutableStateListOf<WhiteboardStroke>()
-    val redoStrokes = mutableStateListOf<WhiteboardStroke>()
+    private val whiteboardUndoStack = mutableStateListOf<List<WhiteboardStroke>>()
+    private val whiteboardRedoStack = mutableStateListOf<List<WhiteboardStroke>>()
+    val canUndoWhiteboard: Boolean
+        get() = whiteboardUndoStack.isNotEmpty()
+    val canRedoWhiteboard: Boolean
+        get() = whiteboardRedoStack.isNotEmpty()
+    var whiteboardCanvasWidthPx by mutableIntStateOf(1080)
+    var whiteboardCanvasHeightPx by mutableIntStateOf(1440)
     var penColor by mutableStateOf(Color(0xFF131B2E))
     var penStrokeWidth by mutableStateOf(8f)
     var showMillimeterGrid by mutableStateOf(true)
 
+    fun pushWhiteboardUndoSnapshot() {
+        if (whiteboardUndoStack.size >= 40) {
+            whiteboardUndoStack.removeAt(0)
+        }
+        whiteboardUndoStack.add(whiteboardStrokes.toList())
+        whiteboardRedoStack.clear()
+    }
+
     fun addWhiteboardStroke(stroke: WhiteboardStroke) {
+        pushWhiteboardUndoSnapshot()
         whiteboardStrokes.add(stroke)
-        redoStrokes.clear()
     }
 
     fun undoWhiteboardStroke() {
-        if (whiteboardStrokes.isNotEmpty()) {
-            val removed = whiteboardStrokes.removeAt(whiteboardStrokes.lastIndex)
-            redoStrokes.add(removed)
+        if (whiteboardUndoStack.isNotEmpty()) {
+            whiteboardRedoStack.add(whiteboardStrokes.toList())
+            val previous = whiteboardUndoStack.removeAt(whiteboardUndoStack.lastIndex)
+            whiteboardStrokes.clear()
+            whiteboardStrokes.addAll(previous)
         }
     }
 
     fun redoWhiteboardStroke() {
-        if (redoStrokes.isNotEmpty()) {
-            val restored = redoStrokes.removeAt(redoStrokes.lastIndex)
-            whiteboardStrokes.add(restored)
+        if (whiteboardRedoStack.isNotEmpty()) {
+            whiteboardUndoStack.add(whiteboardStrokes.toList())
+            val next = whiteboardRedoStack.removeAt(whiteboardRedoStack.lastIndex)
+            whiteboardStrokes.clear()
+            whiteboardStrokes.addAll(next)
         }
     }
 
     fun clearWhiteboard() {
-        whiteboardStrokes.clear()
-        redoStrokes.clear()
+        if (whiteboardStrokes.isNotEmpty()) {
+            pushWhiteboardUndoSnapshot()
+            whiteboardStrokes.clear()
+        }
     }
 
     // Teacher Diagnostic & Co-Pilot state
@@ -884,20 +905,26 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun renderWhiteboardAndSend(widthPx: Int = 900, heightPx: Int = 600) {
+    fun renderWhiteboardAndSend(maxDimensionPx: Int = 1280) {
         if (whiteboardStrokes.isEmpty()) return
+        val srcW = whiteboardCanvasWidthPx.coerceAtLeast(320)
+        val srcH = whiteboardCanvasHeightPx.coerceAtLeast(320)
+        val scale = (maxDimensionPx.toFloat() / maxOf(srcW, srcH).toFloat()).coerceAtMost(1f)
+        val widthPx = (srcW * scale).toInt().coerceAtLeast(320)
+        val heightPx = (srcH * scale).toInt().coerceAtLeast(320)
+
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(android.graphics.Color.WHITE)
 
-        // Subtle millimeter grid lines
+        // Subtle millimeter grid lines scaled proportionally to the full canvas
         if (showMillimeterGrid) {
-            val subGridPaint = Paint().apply {
+            val subGridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = android.graphics.Color.rgb(226, 231, 255)
                 strokeWidth = 1f
                 style = Paint.Style.STROKE
             }
-            val subStep = 18f
+            val subStep = 24f * scale
             var sx = 0f
             while (sx <= widthPx) {
                 canvas.drawLine(sx, 0f, sx, heightPx.toFloat(), subGridPaint)
@@ -909,12 +936,12 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                 sy += subStep
             }
 
-            val gridPaint = Paint().apply {
+            val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = android.graphics.Color.rgb(218, 226, 253)
-                strokeWidth = 2f
+                strokeWidth = 1.8f
                 style = Paint.Style.STROKE
             }
-            val step = 90f
+            val step = 120f * scale
             var x = 0f
             while (x <= widthPx) {
                 canvas.drawLine(x, 0f, x, heightPx.toFloat(), gridPaint)
@@ -929,18 +956,42 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
 
         for (stroke in whiteboardStrokes) {
             if (stroke.points.isEmpty()) continue
+            val scaledWidth = (stroke.strokeWidth * scale).coerceAtLeast(1.5f)
+            if (stroke.points.size == 1) {
+                val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = stroke.color.toArgb()
+                    style = Paint.Style.FILL
+                }
+                val pt = stroke.points.first()
+                canvas.drawCircle(pt.x * scale, pt.y * scale, scaledWidth * 0.55f, dotPaint)
+                continue
+            }
+
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = stroke.color.toArgb()
-                strokeWidth = stroke.strokeWidth
+                strokeWidth = scaledWidth
                 style = Paint.Style.STROKE
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
             }
             val path = Path()
-            val first = stroke.points.first()
-            path.moveTo(first.x, first.y)
-            for (pt in stroke.points.drop(1)) {
-                path.lineTo(pt.x, pt.y)
+            val p0 = stroke.points.first()
+            path.moveTo(p0.x * scale, p0.y * scale)
+            if (stroke.points.size == 2) {
+                val p1 = stroke.points[1]
+                path.lineTo(p1.x * scale, p1.y * scale)
+            } else {
+                val p1 = stroke.points[1]
+                path.lineTo(((p0.x + p1.x) * 0.5f) * scale, ((p0.y + p1.y) * 0.5f) * scale)
+                for (i in 1 until stroke.points.lastIndex) {
+                    val curr = stroke.points[i]
+                    val next = stroke.points[i + 1]
+                    val midX = ((curr.x + next.x) * 0.5f) * scale
+                    val midY = ((curr.y + next.y) * 0.5f) * scale
+                    path.quadTo(curr.x * scale, curr.y * scale, midX, midY)
+                }
+                val last = stroke.points.last()
+                path.lineTo(last.x * scale, last.y * scale)
             }
             canvas.drawPath(path, paint)
         }

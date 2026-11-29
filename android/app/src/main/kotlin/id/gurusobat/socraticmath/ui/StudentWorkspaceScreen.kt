@@ -25,7 +25,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -113,6 +114,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -123,11 +125,16 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -1214,14 +1221,18 @@ private fun ChatBubbleItem(
  * Starts as a clean, full-height empty millimeter scratchpad where the student can write,
  * highlight, erase, undo/redo, clear the page, and send their work to Guru-Sobat Vision.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun InteractiveScratchpadScreen(
     viewModel: GuruSobatViewModel,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
+    val density = LocalDensity.current
     val activePoints = remember { mutableStateListOf<Offset>() }
+    var activeEraserCursor by remember { mutableStateOf<Offset?>(null) }
     var activeTool by remember { mutableIntStateOf(0) } // 0: Pen, 1: Highlighter, 2: Eraser
+    var isBoldNib by remember { mutableStateOf(false) } // false: Fine S Pen (2.3dp), true: Bold (3.8dp)
     var selectedBaseColor by remember { mutableStateOf(Color(0xFF131B2E)) }
 
     val palette = listOf(
@@ -1236,10 +1247,12 @@ fun InteractiveScratchpadScreen(
         2 -> Color.White                           // Eraser
         else -> selectedBaseColor                  // Pen
     }
-    val effectiveStrokeWidth = when (activeTool) {
-        1 -> 24f // Highlighter
-        2 -> 34f // Eraser
-        else -> 8f // Pen
+    val effectiveStrokeWidth = with(density) {
+        when (activeTool) {
+            1 -> 12.dp.toPx()
+            2 -> 20.dp.toPx()
+            else -> if (isBoldNib) 3.8.dp.toPx() else 2.3.dp.toPx()
+        }
     }
 
     Column(
@@ -1249,7 +1262,7 @@ fun InteractiveScratchpadScreen(
             .background(GuruSobatColors.Surface)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        // Tool, Color, Undo/Redo & Clear Palette
+        // Tool, Nib Size, Color, Undo/Redo & Grid Palette
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = Color.White,
@@ -1263,12 +1276,13 @@ fun InteractiveScratchpadScreen(
                     .fillMaxWidth()
                     .padding(6.dp)
             ) {
-                // Tool Selector: Pen (0), Highlighter (1), Eraser (2)
+                // Tool Selector: Pen (0), Highlighter (1), Eraser (2) + Fine/Bold Nib Toggle
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = GuruSobatColors.SurfaceContainerLow
                 ) {
                     Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                         modifier = Modifier.padding(3.dp)
                     ) {
@@ -1282,7 +1296,7 @@ fun InteractiveScratchpadScreen(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(30.dp)
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(if (selected) GuruSobatColors.BiruIndigo else Color.Transparent)
                                     .clickable { activeTool = index }
@@ -1291,23 +1305,45 @@ fun InteractiveScratchpadScreen(
                                     icon,
                                     contentDescription = desc,
                                     tint = if (selected) Color.White else GuruSobatColors.SlateMuted,
-                                    modifier = Modifier.size(17.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
+                        }
+
+                        // Fine vs Bold S Pen Nib Toggle
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (activeTool == 0) GuruSobatColors.SurfaceContainerHigh else Color.Transparent
+                                )
+                                .clickable {
+                                    activeTool = 0
+                                    isBoldNib = !isBoldNib
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(if (isBoldNib) 9.dp else 5.dp)
+                                    .clip(CircleShape)
+                                    .background(selectedBaseColor)
+                            )
                         }
                     }
                 }
 
                 // 4 Ink Color Swatches
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     palette.forEach { (col, _) ->
                         val selected = selectedBaseColor == col && activeTool != 2
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(23.dp)
                                 .clip(CircleShape)
                                 .background(col)
                                 .border(
@@ -1323,7 +1359,7 @@ fun InteractiveScratchpadScreen(
                     }
                 }
 
-                // Undo, Redo, Grid Toggle & Clear All
+                // Undo, Redo & Grid Toggle
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = GuruSobatColors.SurfaceContainerLow
@@ -1337,14 +1373,14 @@ fun InteractiveScratchpadScreen(
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .clickable(enabled = viewModel.whiteboardStrokes.isNotEmpty()) {
+                                .clickable(enabled = viewModel.canUndoWhiteboard) {
                                     viewModel.undoWhiteboardStroke()
                                 }
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.Undo,
                                 contentDescription = "Undo",
-                                tint = if (viewModel.whiteboardStrokes.isNotEmpty()) GuruSobatColors.TintaSamudra else GuruSobatColors.OutlineVariant,
+                                tint = if (viewModel.canUndoWhiteboard) GuruSobatColors.TintaSamudra else GuruSobatColors.OutlineVariant,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -1353,14 +1389,14 @@ fun InteractiveScratchpadScreen(
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .clickable(enabled = viewModel.redoStrokes.isNotEmpty()) {
+                                .clickable(enabled = viewModel.canRedoWhiteboard) {
                                     viewModel.redoWhiteboardStroke()
                                 }
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.Redo,
                                 contentDescription = "Redo",
-                                tint = if (viewModel.redoStrokes.isNotEmpty()) GuruSobatColors.TintaSamudra else GuruSobatColors.OutlineVariant,
+                                tint = if (viewModel.canRedoWhiteboard) GuruSobatColors.TintaSamudra else GuruSobatColors.OutlineVariant,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -1386,7 +1422,7 @@ fun InteractiveScratchpadScreen(
             }
         }
 
-        // 3. Full-Height Empty Millimeter Scratchpad Canvas
+        // 3. Full-Height Millimeter Scratchpad Canvas (Zero-Slop S Pen + 240Hz Historical Sampling)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -1398,44 +1434,139 @@ fun InteractiveScratchpadScreen(
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
+                    .clipToBounds()
+                    .onSizeChanged { sz ->
+                        if (sz.width > 0 && sz.height > 0) {
+                            viewModel.whiteboardCanvasWidthPx = sz.width
+                            viewModel.whiteboardCanvasHeightPx = sz.height
+                        }
+                    }
                     .pointerInput(activeTool, effectiveColor, effectiveStrokeWidth) {
-                        val eraseRadiusPx = 28.dp.toPx()
-                        detectDragGestures(
-                            onDragStart = { offset ->
-                                if (activeTool == 2) {
-                                    // Erase any stroke near touch point
-                                    viewModel.whiteboardStrokes.removeAll { stroke ->
-                                        stroke.points.any { pt -> (pt - offset).getDistance() <= eraseRadiusPx }
+                        val eraseRadiusPx = 18.dp.toPx()
+                        val minSampleDistSq = 0.55f
+
+                        fun eraseAlongSegment(a: Offset, b: Offset, snapshotSaved: Boolean): Boolean {
+                            var saved = snapshotSaved
+                            val iter = viewModel.whiteboardStrokes.listIterator()
+                            while (iter.hasNext()) {
+                                val stroke = iter.next()
+                                val hitRadius = eraseRadiusPx + stroke.strokeWidth * 0.5f
+                                if (strokeIntersectsSegment(stroke.points, a, b, hitRadius * hitRadius)) {
+                                    if (!saved) {
+                                        viewModel.pushWhiteboardUndoSnapshot()
+                                        saved = true
                                     }
-                                } else {
-                                    activePoints.clear()
-                                    activePoints.add(offset)
-                                }
-                            },
-                            onDrag = { change, _ ->
-                                change.consume()
-                                val pos = change.position
-                                if (activeTool == 2) {
-                                    viewModel.whiteboardStrokes.removeAll { stroke ->
-                                        stroke.points.any { pt -> (pt - pos).getDistance() <= eraseRadiusPx }
-                                    }
-                                } else {
-                                    activePoints.add(pos)
-                                }
-                            },
-                            onDragEnd = {
-                                if (activeTool != 2 && activePoints.isNotEmpty()) {
-                                    viewModel.addWhiteboardStroke(
-                                        WhiteboardStroke(
-                                            points = activePoints.toList(),
-                                            color = effectiveColor,
-                                            strokeWidth = effectiveStrokeWidth
-                                        )
-                                    )
-                                    activePoints.clear()
+                                    iter.remove()
                                 }
                             }
-                        )
+                            return saved
+                        }
+
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+
+                            var trackedId = down.id
+                            var isStylusPointer = down.type == PointerType.Stylus || down.type == PointerType.Eraser
+                            var isEraseGesture = activeTool == 2 || down.type == PointerType.Eraser
+                            var eraseSnapshotSaved = false
+                            var lastErasePos = down.position
+
+                            activePoints.clear()
+                            if (isEraseGesture) {
+                                activeEraserCursor = down.position
+                                eraseSnapshotSaved = eraseAlongSegment(down.position, down.position, false)
+                            } else {
+                                activeEraserCursor = null
+                                // Start stroke at the EXACT touch-down coordinate (0.0px slop)
+                                activePoints.add(down.position)
+                            }
+
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Main)
+
+                                // If a resting palm touched briefly before the S Pen nib landed,
+                                // seamlessly hand off tracking to the S Pen stylus pointer.
+                                if (!isStylusPointer) {
+                                    val incomingStylus = event.changes.firstOrNull {
+                                        it.pressed && (it.type == PointerType.Stylus || it.type == PointerType.Eraser)
+                                    }
+                                    if (incomingStylus != null) {
+                                        trackedId = incomingStylus.id
+                                        isStylusPointer = true
+                                        isEraseGesture = activeTool == 2 || incomingStylus.type == PointerType.Eraser
+                                        activePoints.clear()
+                                        if (isEraseGesture) {
+                                            lastErasePos = incomingStylus.position
+                                            activeEraserCursor = incomingStylus.position
+                                            eraseSnapshotSaved = eraseAlongSegment(
+                                                incomingStylus.position,
+                                                incomingStylus.position,
+                                                eraseSnapshotSaved
+                                            )
+                                        } else {
+                                            activeEraserCursor = null
+                                            activePoints.add(incomingStylus.position)
+                                        }
+                                        incomingStylus.consume()
+                                        continue
+                                    }
+                                }
+
+                                val change = event.changes.firstOrNull { it.id == trackedId } ?: break
+
+                                if (change.type == PointerType.Eraser && !isEraseGesture) {
+                                    // S Pen side-button pressed mid-stroke: switch cleanly to eraser
+                                    activePoints.clear()
+                                    isEraseGesture = true
+                                    lastErasePos = change.position
+                                }
+
+                                if (!change.pressed) {
+                                    change.consume()
+                                    if (!isEraseGesture && activePoints.isNotEmpty()) {
+                                        viewModel.addWhiteboardStroke(
+                                            WhiteboardStroke(
+                                                points = activePoints.toList(),
+                                                color = effectiveColor,
+                                                strokeWidth = effectiveStrokeWidth
+                                            )
+                                        )
+                                    }
+                                    activePoints.clear()
+                                    activeEraserCursor = null
+                                    break
+                                }
+
+                                // Collect all 240Hz+ S Pen historical digitizer samples before current frame pos
+                                val historical = change.historical
+                                for (i in 0 until historical.size) {
+                                    val hPos = historical[i].position
+                                    if (isEraseGesture) {
+                                        eraseSnapshotSaved = eraseAlongSegment(lastErasePos, hPos, eraseSnapshotSaved)
+                                        lastErasePos = hPos
+                                    } else {
+                                        val prev = activePoints.lastOrNull()
+                                        if (prev == null || (hPos - prev).getDistanceSquared() >= minSampleDistSq) {
+                                            activePoints.add(hPos)
+                                        }
+                                    }
+                                }
+
+                                val pos = change.position
+                                if (isEraseGesture) {
+                                    activeEraserCursor = pos
+                                    eraseSnapshotSaved = eraseAlongSegment(lastErasePos, pos, eraseSnapshotSaved)
+                                    lastErasePos = pos
+                                } else {
+                                    val prev = activePoints.lastOrNull()
+                                    if (prev == null || (pos - prev).getDistanceSquared() >= minSampleDistSq) {
+                                        activePoints.add(pos)
+                                    }
+                                }
+                                change.consume()
+                            }
+                        }
                     }
             ) {
                 if (viewModel.showMillimeterGrid) {
@@ -1484,26 +1615,25 @@ fun InteractiveScratchpadScreen(
                     }
                 }
 
-                fun drawPointsPath(pts: List<Offset>, color: Color, width: Float) {
-                    if (pts.isEmpty()) return
-                    val path = Path().apply {
-                        moveTo(pts.first().x, pts.first().y)
-                        for (pt in pts.drop(1)) {
-                            lineTo(pt.x, pt.y)
-                        }
-                    }
-                    drawPath(
-                        path = path,
-                        color = color,
-                        style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                    )
-                }
-
                 viewModel.whiteboardStrokes.forEach { stroke ->
-                    drawPointsPath(stroke.points, stroke.color, stroke.strokeWidth)
+                    drawSmoothWhiteboardStroke(stroke.points, stroke.color, stroke.strokeWidth)
                 }
-                if (activeTool != 2) {
-                    drawPointsPath(activePoints, effectiveColor, effectiveStrokeWidth)
+                if (activePoints.isNotEmpty()) {
+                    drawSmoothWhiteboardStroke(activePoints, effectiveColor, effectiveStrokeWidth)
+                }
+                activeEraserCursor?.let { cursor ->
+                    val r = 18.dp.toPx()
+                    drawCircle(
+                        color = GuruSobatColors.BiruIndigo.copy(alpha = 0.10f),
+                        radius = r,
+                        center = cursor
+                    )
+                    drawCircle(
+                        color = GuruSobatColors.BiruIndigo.copy(alpha = 0.45f),
+                        radius = r,
+                        center = cursor,
+                        style = Stroke(width = 1.5.dp.toPx())
+                    )
                 }
             }
 
@@ -1643,6 +1773,97 @@ fun InteractiveScratchpadScreen(
             }
         }
     }
+}
+
+/**
+ * Renders a stroke using Quadratic Bézier midpoint smoothing while preserving exact start/end
+ * S Pen touch coordinates and drawing crisp dots (`pts.size == 1`) for decimals and symbols.
+ */
+private fun DrawScope.drawSmoothWhiteboardStroke(
+    pts: List<Offset>,
+    color: Color,
+    width: Float
+) {
+    if (pts.isEmpty()) return
+    if (pts.size == 1) {
+        drawCircle(
+            color = color,
+            radius = width * 0.55f,
+            center = pts[0]
+        )
+        return
+    }
+    val path = Path().apply {
+        val p0 = pts[0]
+        moveTo(p0.x, p0.y)
+        if (pts.size == 2) {
+            lineTo(pts[1].x, pts[1].y)
+        } else {
+            val p1 = pts[1]
+            lineTo((p0.x + p1.x) * 0.5f, (p0.y + p1.y) * 0.5f)
+            for (i in 1 until pts.lastIndex) {
+                val curr = pts[i]
+                val next = pts[i + 1]
+                quadraticTo(
+                    curr.x,
+                    curr.y,
+                    (curr.x + next.x) * 0.5f,
+                    (curr.y + next.y) * 0.5f
+                )
+            }
+            val last = pts.last()
+            lineTo(last.x, last.y)
+        }
+    }
+    drawPath(
+        path = path,
+        color = color,
+        style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+}
+
+private fun pointToSegmentDistanceSq(p: Offset, a: Offset, b: Offset): Float {
+    val abX = b.x - a.x
+    val abY = b.y - a.y
+    val lenSq = abX * abX + abY * abY
+    if (lenSq <= 0.0001f) {
+        val dx = p.x - a.x
+        val dy = p.y - a.y
+        return dx * dx + dy * dy
+    }
+    val t = (((p.x - a.x) * abX + (p.y - a.y) * abY) / lenSq).coerceIn(0f, 1f)
+    val projX = a.x + t * abX
+    val projY = a.y + t * abY
+    val dx = p.x - projX
+    val dy = p.y - projY
+    return dx * dx + dy * dy
+}
+
+private fun strokeIntersectsSegment(
+    strokePts: List<Offset>,
+    eraserStart: Offset,
+    eraserEnd: Offset,
+    hitRadiusSq: Float
+): Boolean {
+    if (strokePts.isEmpty()) return false
+    if (strokePts.size == 1) {
+        return pointToSegmentDistanceSq(strokePts[0], eraserStart, eraserEnd) <= hitRadiusSq
+    }
+    val sampleMid = Offset(
+        (eraserStart.x + eraserEnd.x) * 0.5f,
+        (eraserStart.y + eraserEnd.y) * 0.5f
+    )
+    for (i in 0 until strokePts.lastIndex) {
+        val s0 = strokePts[i]
+        val s1 = strokePts[i + 1]
+        if (pointToSegmentDistanceSq(eraserEnd, s0, s1) <= hitRadiusSq ||
+            pointToSegmentDistanceSq(eraserStart, s0, s1) <= hitRadiusSq ||
+            pointToSegmentDistanceSq(sampleMid, s0, s1) <= hitRadiusSq
+        ) {
+            return true
+        }
+    }
+    return false
 }
 
 private data class ProblemBankEntry(
