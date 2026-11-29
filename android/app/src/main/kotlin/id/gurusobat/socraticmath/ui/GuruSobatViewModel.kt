@@ -230,6 +230,8 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         private set
     var onDeviceNanoStatus by mutableStateOf("CHECKING")
         private set
+    var isDownloadingNano by mutableStateOf(false)
+        private set
     var isRemoteConfigSynced by mutableStateOf(false)
         private set
     private var alertsListener: ListenerRegistration? = null
@@ -1009,9 +1011,26 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         isTestingConnection = true
         viewModelScope.launch {
             try {
+                onDeviceNanoStatus = hybridRepo.checkOnDeviceNanoStatus()
                 connectionTestResult = hybridRepo.testHybridConnection()
+                onDeviceNanoStatus = hybridRepo.checkOnDeviceNanoStatus()
             } finally {
                 isTestingConnection = false
+            }
+        }
+    }
+
+    fun triggerOnDeviceNanoDownload() {
+        if (isDownloadingNano) return
+        isDownloadingNano = true
+        viewModelScope.launch {
+            try {
+                hybridRepo.downloadOnDeviceNanoModel().collect { statusLabel ->
+                    onDeviceNanoStatus = statusLabel
+                }
+            } finally {
+                isDownloadingNano = false
+                onDeviceNanoStatus = hybridRepo.checkOnDeviceNanoStatus()
             }
         }
     }

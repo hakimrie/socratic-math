@@ -93,9 +93,9 @@ dependencies {
   implementation("androidx.compose.material:material-icons-extended")
 
   // Firebase AI Logic, Remote Config, Auth, Firestore & Hybrid On-Device Inference (Gemini Nano + Cloud Fallback)
-  implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
+  implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
   implementation("com.google.firebase:firebase-ai")
-  implementation("com.google.firebase:firebase-ai-ondevice:16.0.0-beta07")
+  implementation("com.google.firebase:firebase-ai-ondevice:16.0.0-beta08")
   implementation("com.google.firebase:firebase-config")
   implementation("com.google.firebase:firebase-auth")
   implementation("com.google.firebase:firebase-firestore")

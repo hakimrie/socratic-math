@@ -1588,12 +1588,52 @@ fun HybridAiSettingsScreen(
                             valueColor = GuruSobatColors.TintaSamudra
                         )
                         HorizontalDivider(color = GuruSobatColors.SurfaceContainer)
+                        val isNanoAvailable = viewModel.onDeviceNanoStatus.startsWith("AVAILABLE")
+                        val isNanoDownloadable = viewModel.onDeviceNanoStatus.startsWith("DOWNLOADABLE")
                         EnvironmentStatusRow(
                             label = "AICore Gemini Nano",
                             value = viewModel.onDeviceNanoStatus,
-                            valueColor = if (viewModel.onDeviceNanoStatus == "AVAILABLE") GuruSobatColors.ZamrudNano else GuruSobatColors.BiruIndigo,
-                            dotColor = if (viewModel.onDeviceNanoStatus == "AVAILABLE") GuruSobatColors.ZamrudNano else GuruSobatColors.KunyitNusantara
+                            valueColor = if (isNanoAvailable) GuruSobatColors.ZamrudNano else GuruSobatColors.BiruIndigo,
+                            dotColor = if (isNanoAvailable) GuruSobatColors.ZamrudNano else GuruSobatColors.KunyitNusantara
                         )
+                        if (isNanoDownloadable || viewModel.isDownloadingNano) {
+                            Button(
+                                onClick = {
+                                    haptics.confirmTap()
+                                    viewModel.triggerOnDeviceNanoDownload()
+                                },
+                                enabled = !viewModel.isDownloadingNano,
+                                colors = ButtonDefaults.buttonColors(containerColor = GuruSobatColors.ZamrudNano),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(36.dp)
+                            ) {
+                                if (viewModel.isDownloadingNano) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Default.Download,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (viewModel.isDownloadingNano) {
+                                        if (isEn) "Preparing On-Device Gemini Nano…" else "Menyiapkan Gemini Nano di Perangkat…"
+                                    } else {
+                                        if (isEn) "Activate / Download Gemini Nano" else "Aktifkan / Unduh Gemini Nano"
+                                    },
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
                         HorizontalDivider(color = GuruSobatColors.SurfaceContainer)
                         EnvironmentStatusRow(
                             label = "Firebase Remote Config",

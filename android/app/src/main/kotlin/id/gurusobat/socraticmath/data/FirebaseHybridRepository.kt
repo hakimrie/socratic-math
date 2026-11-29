@@ -2,12 +2,15 @@ package id.gurusobat.socraticmath.data
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import com.google.firebase.ai.DownloadStatus
 import com.google.firebase.ai.InferenceMode
 import com.google.firebase.ai.InferenceSource
 import com.google.firebase.ai.OnDeviceConfig
+import com.google.firebase.ai.OnDeviceModelOption
 import com.google.firebase.ai.OnDeviceModelStatus
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.ondevice.FirebaseAIOnDevice
@@ -95,6 +98,17 @@ class FirebaseHybridRepository(private val context: Context) {
     var isRemoteConfigSynced: Boolean = false
         private set
 
+    @OptIn(PublicPreviewAPI::class)
+    @Volatile
+    private var resolvedOnDeviceOption: OnDeviceModelOption? = null
+
+    @Volatile
+    private var lastKnownOnDeviceAvailable: Boolean = false
+
+    companion object {
+        private const val TAG = "GuruSobatHybrid"
+    }
+
     fun hasFirebaseConfiguration(): Boolean {
         val defaultApps = FirebaseApp.getApps(context)
         if (defaultApps.isNotEmpty()) return true
@@ -172,9 +186,99 @@ class FirebaseHybridRepository(private val context: Context) {
         }
     }
 
+    @OptIn(PublicPreviewAPI::class)
+    private fun modelOptionDisplayName(option: OnDeviceModelOption): String {
+        return when (option) {
+            OnDeviceModelOption.PREVIEW_FAST -> "Nano 4 Fast"
+            OnDeviceModelOption.PREVIEW -> "Nano 4"
+            OnDeviceModelOption.STABLE -> "Nano Stable"
+            else -> "Nano"
+        }
+    }
+
     /**
-     * Queries Android AICore via `GenerativeModel.onDeviceExtension.checkStatus()` (falling back to
-     * `FirebaseAIOnDevice` when unconfigured) to report real Gemini Nano readiness.
+     * Probes AICore across all supported on-device Gemini Nano tiers in priority order:
+     * 1. `PREVIEW_FAST` (Gemini Nano 4 Fast — Galaxy S26 Ultra / Snapdragon 8 Elite / Tensor G5+)
+     * 2. `PREVIEW` (Gemini Nano 4 Preview / Full)
+     * 3. `STABLE` (Gemini Nano v3 Stable)
+     *
+     * Without `modelOption`, `OnDeviceConfig` defaults to `STABLE`, which reports `DOWNLOADABLE`
+     * even when Gemini Nano 4 Fast (`PREVIEW_FAST`) is already `AVAILABLE` in AICore.
+     */
+    @OptIn(PublicPreviewAPI::class)
+    private suspend fun resolveBestOnDeviceModel(
+        app: FirebaseApp
+    ): Pair<OnDeviceModelOption, OnDeviceModelStatus> {
+        val aiService = Firebase.ai(app = app, backend = GenerativeBackend.googleAI())
+        val candidates = listOf(
+            OnDeviceModelOption.PREVIEW_FAST,
+            OnDeviceModelOption.PREVIEW,
+            OnDeviceModelOption.STABLE
+        )
+
+        var bestFallbackOption = OnDeviceModelOption.PREVIEW_FAST
+        var bestFallbackStatus = OnDeviceModelStatus.UNAVAILABLE
+
+        for (option in candidates) {
+            val status = try {
+                val probe = aiService.generativeModel(
+                    modelName = cloudModelName,
+                    onDeviceConfig = OnDeviceConfig(
+                        mode = InferenceMode.ONLY_ON_DEVICE,
+                        modelOption = option
+                    )
+                )
+                probe.onDeviceExtension?.checkStatus() ?: OnDeviceModelStatus.UNAVAILABLE
+            } catch (t: Throwable) {
+                Log.d(TAG, "Probe failed for $option: ${t.message}")
+                OnDeviceModelStatus.UNAVAILABLE
+            }
+
+            if (status == OnDeviceModelStatus.AVAILABLE) {
+                resolvedOnDeviceOption = option
+                lastKnownOnDeviceAvailable = true
+                Log.i(TAG, "Selected AVAILABLE AICore model tier: $option (${modelOptionDisplayName(option)})")
+                return option to OnDeviceModelStatus.AVAILABLE
+            }
+
+            if (status == OnDeviceModelStatus.DOWNLOADING && bestFallbackStatus != OnDeviceModelStatus.DOWNLOADING) {
+                bestFallbackOption = option
+                bestFallbackStatus = status
+            } else if (status == OnDeviceModelStatus.DOWNLOADABLE &&
+                bestFallbackStatus == OnDeviceModelStatus.UNAVAILABLE
+            ) {
+                bestFallbackOption = option
+                bestFallbackStatus = status
+            }
+        }
+
+        resolvedOnDeviceOption = bestFallbackOption
+        lastKnownOnDeviceAvailable = false
+        return bestFallbackOption to bestFallbackStatus
+    }
+
+    @OptIn(PublicPreviewAPI::class)
+    private suspend fun buildResolvedOnDeviceConfig(
+        app: FirebaseApp,
+        mode: InferenceMode
+    ): OnDeviceConfig {
+        if (mode == InferenceMode.ONLY_IN_CLOUD) {
+            return OnDeviceConfig(mode = mode)
+        }
+        val option = if (lastKnownOnDeviceAvailable && resolvedOnDeviceOption != null) {
+            resolvedOnDeviceOption!!
+        } else {
+            resolveBestOnDeviceModel(app).first
+        }
+        return OnDeviceConfig(
+            mode = mode,
+            modelOption = option
+        )
+    }
+
+    /**
+     * Queries Android AICore across `PREVIEW_FAST` (Gemini Nano 4 Fast), `PREVIEW`, and `STABLE`
+     * to report accurate Gemini Nano readiness.
      */
     @OptIn(PublicPreviewAPI::class)
     @Suppress("DEPRECATION")
@@ -182,15 +286,12 @@ class FirebaseHybridRepository(private val context: Context) {
         return try {
             val app = ensureFirebaseApp()
             if (app != null) {
-                val aiService = Firebase.ai(app = app, backend = GenerativeBackend.googleAI())
-                val probeModel = aiService.generativeModel(
-                    modelName = cloudModelName,
-                    onDeviceConfig = OnDeviceConfig(mode = InferenceMode.PREFER_ON_DEVICE)
-                )
-                return when (probeModel.onDeviceExtension?.checkStatus()) {
-                    OnDeviceModelStatus.AVAILABLE -> "AVAILABLE"
-                    OnDeviceModelStatus.DOWNLOADING -> "DOWNLOADING"
-                    OnDeviceModelStatus.DOWNLOADABLE -> "DOWNLOADABLE"
+                val (option, status) = resolveBestOnDeviceModel(app)
+                val tierLabel = modelOptionDisplayName(option)
+                return when (status) {
+                    OnDeviceModelStatus.AVAILABLE -> "AVAILABLE ($tierLabel)"
+                    OnDeviceModelStatus.DOWNLOADING -> "DOWNLOADING ($tierLabel)"
+                    OnDeviceModelStatus.DOWNLOADABLE -> "DOWNLOADABLE ($tierLabel)"
                     OnDeviceModelStatus.UNAVAILABLE -> "UNAVAILABLE"
                     else -> "UNAVAILABLE"
                 }
@@ -201,8 +302,60 @@ class FirebaseHybridRepository(private val context: Context) {
                 com.google.firebase.ai.ondevice.OnDeviceModelStatus.DOWNLOADABLE -> "DOWNLOADABLE"
                 else -> "UNAVAILABLE"
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            Log.w(TAG, "checkOnDeviceNanoStatus failed: ${t.message}")
             "UNAVAILABLE"
+        }
+    }
+
+    /**
+     * Triggers an explicit AICore model download for the resolved `OnDeviceModelOption` when
+     * `checkOnDeviceNanoStatus()` reports `DOWNLOADABLE`.
+     */
+    @OptIn(PublicPreviewAPI::class)
+    fun downloadOnDeviceNanoModel(): Flow<String> = flow {
+        val app = ensureFirebaseApp()
+        if (app == null) {
+            emit("UNAVAILABLE")
+            return@flow
+        }
+        val (option, currentStatus) = resolveBestOnDeviceModel(app)
+        val tierLabel = modelOptionDisplayName(option)
+        if (currentStatus == OnDeviceModelStatus.AVAILABLE) {
+            emit("AVAILABLE ($tierLabel)")
+            return@flow
+        }
+        val aiService = Firebase.ai(app = app, backend = GenerativeBackend.googleAI())
+        val model = aiService.generativeModel(
+            modelName = cloudModelName,
+            onDeviceConfig = OnDeviceConfig(
+                mode = InferenceMode.ONLY_ON_DEVICE,
+                modelOption = option
+            )
+        )
+        val ext = model.onDeviceExtension
+        if (ext == null) {
+            emit("UNAVAILABLE")
+            return@flow
+        }
+        emit("DOWNLOADING ($tierLabel)")
+        ext.download().collect { dlStatus ->
+            when (dlStatus) {
+                is DownloadStatus.DownloadStarted -> emit("DOWNLOADING ($tierLabel)")
+                is DownloadStatus.DownloadInProgress -> {
+                    val mb = dlStatus.totalBytesDownloaded / (1024 * 1024)
+                    emit("DOWNLOADING (${mb}MB)")
+                }
+                is DownloadStatus.DownloadCompleted -> {
+                    resolvedOnDeviceOption = option
+                    lastKnownOnDeviceAvailable = true
+                    emit("AVAILABLE ($tierLabel)")
+                }
+                is DownloadStatus.DownloadFailed -> {
+                    Log.w(TAG, "AICore download failed: ${dlStatus.exception.message}", dlStatus.exception)
+                    emit("DOWNLOADABLE ($tierLabel)")
+                }
+            }
         }
     }
 
@@ -276,24 +429,46 @@ class FirebaseHybridRepository(private val context: Context) {
         try {
             val mode = mapInferenceMode(effectiveModeOption)
             val aiService = Firebase.ai(app = app, backend = GenerativeBackend.googleAI())
+            val onDeviceConfig = buildResolvedOnDeviceConfig(app, mode)
 
             val model = aiService.generativeModel(
                 modelName = cloudModelName,
                 systemInstruction = content { text(systemInstructionText) },
-                onDeviceConfig = OnDeviceConfig(mode = mode)
+                onDeviceConfig = onDeviceConfig
             )
 
-            val chatHistory = historyMessages
+            // Exclude the initial static welcome greeting (`dropWhile { !it.isUser }`) so on-device
+            // Gemini Nano keeps a tight, high-signal context window.
+            val dialogueTurns = historyMessages
+                .dropWhile { !it.isUser }
                 .filter { it.text.isNotBlank() && !it.isStreaming }
-                .takeLast(8)
-                .map { msg ->
+
+            val useSinglePromptForNano = mode == InferenceMode.ONLY_ON_DEVICE ||
+                (mode == InferenceMode.PREFER_ON_DEVICE && lastKnownOnDeviceAvailable)
+
+            val responseFlow = if (useSinglePromptForNano) {
+                val recentTurns = dialogueTurns.takeLast(4)
+                val formattedPrompt = if (recentTurns.isEmpty()) {
+                    userPrompt
+                } else {
+                    val studentLabel = if (language == AppLanguage.EN) "Student" else "Siswa"
+                    val transcript = recentTurns.joinToString("\n") { msg ->
+                        val speaker = if (msg.isUser) studentLabel else "Guru-Sobat"
+                        "$speaker: ${msg.text.trim()}"
+                    }
+                    "$transcript\n$studentLabel: $userPrompt"
+                }
+                model.generateContentStream(formattedPrompt)
+            } else {
+                val chatHistory = dialogueTurns.takeLast(8).map { msg ->
                     content(role = if (msg.isUser) "user" else "model") {
                         text(msg.text)
                     }
                 }
+                model.startChat(history = chatHistory).sendMessageStream(userPrompt)
+            }
 
-            val chat = model.startChat(history = chatHistory)
-            chat.sendMessageStream(userPrompt).collect { chunk ->
+            responseFlow.collect { chunk ->
                 val piece = chunk.text
                 if (!piece.isNullOrEmpty()) {
                     hasEmitted = true
@@ -307,6 +482,11 @@ class FirebaseHybridRepository(private val context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Log.w(
+                TAG,
+                "streamSocraticChat error in mode=${effectiveModeOption.id} (${e.javaClass.simpleName}): ${e.message}",
+                e
+            )
             if (hasEmitted) return@flow
             // In Offline 3T mode (or ONLY_ON_DEVICE on an emulator without AICore), degrade gracefully
             // to deterministic offline Socratic hints rather than breaking the student's learning flow.
@@ -340,10 +520,15 @@ class FirebaseHybridRepository(private val context: Context) {
         if (app != null) {
             try {
                 val aiService = Firebase.ai(app = app, backend = GenerativeBackend.googleAI())
+                val visionMode = if (selectedMode == HybridModeOption.ONLY_ON_DEVICE) {
+                    InferenceMode.ONLY_ON_DEVICE
+                } else {
+                    InferenceMode.PREFER_IN_CLOUD
+                }
                 val model = aiService.generativeModel(
                     modelName = cloudModelName,
                     systemInstruction = content { text(systemInstructionText) },
-                    onDeviceConfig = OnDeviceConfig(mode = InferenceMode.PREFER_IN_CLOUD)
+                    onDeviceConfig = buildResolvedOnDeviceConfig(app, visionMode)
                 )
                 val response = model.generateContent(
                     content {
@@ -360,7 +545,8 @@ class FirebaseHybridRepository(private val context: Context) {
                     }
                     return SocraticGuardrailEngine.formatMathTextForDisplay(reply) to src
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.w(TAG, "analyzeMultimodalMathImage failed: ${e.message}", e)
                 // Fall back to guided visual Socratic prompt below if unconfigured or offline
             }
         }
@@ -387,9 +573,10 @@ class FirebaseHybridRepository(private val context: Context) {
         if (app != null) {
             try {
                 val aiService = Firebase.ai(app = app, backend = GenerativeBackend.googleAI())
+                val mode = mapInferenceMode(selectedMode)
                 val model = aiService.generativeModel(
                     modelName = cloudModelName,
-                    onDeviceConfig = OnDeviceConfig(mode = mapInferenceMode(selectedMode))
+                    onDeviceConfig = buildResolvedOnDeviceConfig(app, mode)
                 )
                 val response = model.generateContent(prompt)
                 val text = response.text?.ifBlank { null }
@@ -397,7 +584,8 @@ class FirebaseHybridRepository(private val context: Context) {
                     val src = mapSdkInferenceSource(response.inferenceSource, selectedMode)
                     return SocraticGuardrailEngine.formatMathTextForDisplay(text) to src
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.w(TAG, "generateDifferentiatedLessonPlan failed: ${e.message}", e)
                 // Fall back to structured Kurikulum Merdeka template below
             }
         }
@@ -473,9 +661,10 @@ class FirebaseHybridRepository(private val context: Context) {
 
         return try {
             val aiService = Firebase.ai(app = app, backend = GenerativeBackend.googleAI())
+            val onDeviceConfig = buildResolvedOnDeviceConfig(app, mode)
             val model = aiService.generativeModel(
                 modelName = cloudModelName,
-                onDeviceConfig = OnDeviceConfig(mode = mode)
+                onDeviceConfig = onDeviceConfig
             )
             val prompt = if (appLanguage == AppLanguage.EN) {
                 "Reply in 1 short sentence: Why does the Socratic method help students learn math?"
@@ -485,15 +674,22 @@ class FirebaseHybridRepository(private val context: Context) {
             val response = model.generateContent(prompt)
             val elapsed = System.currentTimeMillis() - start
             val actualSrc = mapSdkInferenceSource(response.inferenceSource, selectedMode)
+            val activeModelDisplay = if (actualSrc == InferenceSourceType.ON_DEVICE) {
+                val opt = resolvedOnDeviceOption ?: OnDeviceModelOption.PREVIEW_FAST
+                "AICore • ${modelOptionDisplayName(opt)}"
+            } else {
+                cloudModelName
+            }
             HybridConnectionTestResult(
                 success = true,
                 source = actualSrc,
-                modelName = cloudModelName,
+                modelName = activeModelDisplay,
                 modeLabel = selectedMode.title,
                 latencyMs = elapsed,
                 sampleReply = response.text ?: "Koneksi Hybrid AI aktif."
             )
         } catch (e: Exception) {
+            Log.w(TAG, "testHybridConnection failed: ${e.message}", e)
             val elapsed = System.currentTimeMillis() - start
             HybridConnectionTestResult(
                 success = false,
