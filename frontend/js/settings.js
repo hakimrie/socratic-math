@@ -22,6 +22,68 @@ const SettingsManager = {
     this.refreshChromeNanoStatus();
   },
 
+  renderNanoDownloadingUI({ pill, dlBtn, progressPanel, percent = null, mode = 'live_stream', checkCount = 1, checkedAt = null }) {
+    const hasExactPct = typeof percent === 'number' && percent > 0;
+    const isLiveStream = mode === 'live_stream';
+    const timeStr = new Date(checkedAt || Date.now()).toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    });
+
+    if (pill) {
+      pill.onclick = null;
+      pill.className = 'inline-flex items-center gap-1.5 text-xs bg-amber-100 text-amber-900 px-3 py-1 rounded-full font-semibold border border-amber-300';
+      pill.title = 'Browser sedang mengunduh model AI lokal di latar belakang';
+      const pillLabel = isLiveStream && typeof percent === 'number'
+        ? `Mengunduh AI Lokal: ${percent}%`
+        : hasExactPct
+          ? `Mengunduh di Latar Belakang (≥${percent}%)`
+          : 'Mengunduh AI Lokal (Aktif)';
+      pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0"></span><span>${pillLabel}</span>`;
+    }
+
+    // Hide action button cleanly while downloading so we never show an ambiguous disabled button
+    if (dlBtn) {
+      dlBtn.classList.add('hidden');
+      dlBtn.disabled = true;
+      dlBtn.onclick = null;
+    }
+
+    if (progressPanel) {
+      progressPanel.classList.remove('hidden');
+      const headline = isLiveStream && typeof percent === 'number'
+        ? `Mengunduh Model AI Lokal ke Perangkat — ${percent}%`
+        : hasExactPct
+          ? `Unduhan AI Lokal Berjalan di Latar Belakang Browser (terakhir tercatat ≥${percent}%)`
+          : 'Unduhan Model AI Lokal Sedang Berjalan Aktif di Latar Belakang';
+      const barHtml = isLiveStream && typeof percent === 'number'
+        ? `<div class="w-full h-2 rounded-full bg-amber-200/80 overflow-hidden">
+             <div class="h-full bg-amber-500 rounded-full transition-all duration-300" style="width: ${Math.max(4, percent)}%"></div>
+           </div>`
+        : `<div class="w-full h-2 rounded-full bg-amber-200/80 overflow-hidden">
+             <div class="h-full w-2/3 bg-gradient-to-r from-amber-400 via-emerald-500 to-amber-500 rounded-full animate-pulse"></div>
+           </div>`;
+      const metaRight = isLiveStream && typeof percent === 'number'
+        ? `${percent}% selesai • diperbarui ${timeStr}`
+        : `Aktif dipantau otomatis (#${checkCount} • ${timeStr})`;
+
+      progressPanel.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 font-semibold text-amber-950">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+            <span>${headline}</span>
+          </div>
+          <span class="text-[11px] font-mono text-amber-800">${metaRight}</span>
+        </div>
+        ${barHtml}
+        <p class="text-[11px] text-slate-600 leading-relaxed">
+          Unduhan (~4 GB, hanya sekali) tetap berjalan otomatis di latar belakang browser meskipun halaman dimuat ulang. Anda sudah dapat langsung belajar sekarang menggunakan Cloud AI — mode lokal akan otomatis aktif begitu unduhan selesai.
+        </p>
+      `;
+    }
+  },
+
   bindNanoProgressListener() {
     if (this._nanoListenerBound) return;
     this._nanoListenerBound = true;
@@ -29,23 +91,24 @@ const SettingsManager = {
       const d = ev.detail || {};
       const pill = document.getElementById('chrome-nano-status-pill');
       const dlBtn = document.getElementById('btn-download-nano');
+      const progressPanel = document.getElementById('chrome-nano-progress-panel');
       if (!pill) return;
       if (d.status === 'available') {
         pill.className = 'text-xs bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full font-semibold border border-emerald-200';
         pill.textContent = '🟢 AI Perangkat: Aktif';
         if (dlBtn) dlBtn.classList.add('hidden');
+        if (progressPanel) progressPanel.classList.add('hidden');
         this.refreshChromeNanoStatus();
       } else if (d.status === 'downloading') {
-        const pctLabel = typeof d.percent === 'number' ? `${d.percent}%` : '...';
-        pill.className = 'text-xs bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-amber-300';
-        pill.title = 'Model AI lokal sedang diunduh di latar belakang browser';
-        pill.onclick = null;
-        pill.textContent = `⏳ Mengunduh AI Lokal: ${pctLabel}`;
-        if (dlBtn) {
-          dlBtn.disabled = true;
-          dlBtn.onclick = null;
-          dlBtn.textContent = `⏳ Mengunduh (${pctLabel})...`;
-        }
+        this.renderNanoDownloadingUI({
+          pill,
+          dlBtn,
+          progressPanel,
+          percent: d.percent,
+          mode: d.mode || 'live_stream',
+          checkCount: d.checkCount || 1,
+          checkedAt: d.checkedAt
+        });
       }
     });
   },
@@ -75,6 +138,7 @@ const SettingsManager = {
   async triggerChromeNanoDownloadUI() {
     const pill = document.getElementById('chrome-nano-status-pill');
     const dlBtn = document.getElementById('btn-download-nano');
+    const progressPanel = document.getElementById('chrome-nano-progress-panel');
     const diagBox = document.getElementById('chrome-nano-diagnostic');
     if (!window.FirebaseHybridAI) return;
 
@@ -82,23 +146,23 @@ const SettingsManager = {
     if (window.FirebaseHybridAI.isDownloadingNano?.()) {
       if (pill) pill.onclick = null;
       if (dlBtn) {
+        dlBtn.classList.add('hidden');
         dlBtn.disabled = true;
         dlBtn.onclick = null;
       }
       return;
     }
 
-    // Lock both pill and button immediately on first click so repeated/accidental clicks are ignored
-    if (pill) {
-      pill.onclick = null;
-      pill.className = 'text-xs bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-amber-300';
-      pill.textContent = '⏳ Mengunduh AI Lokal: 0%';
-    }
-    if (dlBtn) {
-      dlBtn.disabled = true;
-      dlBtn.onclick = null;
-      dlBtn.textContent = '⏳ Mengunduh (0%)...';
-    }
+    const startPct = window.FirebaseHybridAI.getLastNanoPercent?.() || 0;
+    this.renderNanoDownloadingUI({
+      pill,
+      dlBtn,
+      progressPanel,
+      percent: startPct,
+      mode: 'live_stream',
+      checkCount: 1,
+      checkedAt: Date.now()
+    });
 
     const mon = await window.FirebaseHybridAI.monitorChromeNanoDownload((prog) => {
       if (prog.status === 'available') {
@@ -108,14 +172,24 @@ const SettingsManager = {
           pill.onclick = null;
         }
         if (dlBtn) dlBtn.classList.add('hidden');
-      } else if (pill) {
-        const pctText = typeof prog.percent === 'number' ? `${prog.percent}%` : '...';
-        pill.textContent = `⏳ Mengunduh AI Lokal: ${pctText}`;
+        if (progressPanel) progressPanel.classList.add('hidden');
+      } else {
+        this.renderNanoDownloadingUI({
+          pill,
+          dlBtn,
+          progressPanel,
+          percent: prog.percent,
+          mode: prog.mode || 'live_stream',
+          checkCount: prog.checkCount || 1,
+          checkedAt: prog.checkedAt
+        });
       }
     });
 
     if (!mon.success) {
+      if (progressPanel) progressPanel.classList.add('hidden');
       if (dlBtn) {
+        dlBtn.classList.remove('hidden');
         dlBtn.disabled = false;
         dlBtn.textContent = 'Aktifkan AI Lokal di Browser';
         dlBtn.onclick = () => this.triggerChromeNanoDownloadUI();
@@ -136,19 +210,15 @@ const SettingsManager = {
   async refreshChromeNanoStatus() {
     const pill = document.getElementById('chrome-nano-status-pill');
     const dlBtn = document.getElementById('btn-download-nano');
+    const progressPanel = document.getElementById('chrome-nano-progress-panel');
     const diagBox = document.getElementById('chrome-nano-diagnostic');
     if (!pill || !window.FirebaseHybridAI) return;
 
-    // If a download is actively tracked in this tab, preserve its live % text and keep click handlers disabled!
+    // If a download is actively tracked in this tab, preserve its live % / heartbeat panel and keep click handlers disabled!
     if (window.FirebaseHybridAI.isDownloadingNano?.()) {
-      const pct = window.FirebaseHybridAI.getLastNanoPercent?.() || 0;
-      pill.className = 'text-xs bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-amber-300';
       pill.onclick = null;
-      if (!pill.textContent.includes('Mengunduh')) {
-        pill.textContent = `⏳ Mengunduh AI Lokal: ${pct}%`;
-      }
       if (dlBtn) {
-        dlBtn.classList.remove('hidden');
+        dlBtn.classList.add('hidden');
         dlBtn.disabled = true;
         dlBtn.onclick = null;
       }
@@ -162,18 +232,19 @@ const SettingsManager = {
       pill.textContent = '🟢 AI Perangkat: Aktif';
       pill.onclick = null;
       if (dlBtn) dlBtn.classList.add('hidden');
+      if (progressPanel) progressPanel.classList.add('hidden');
       if (diagBox) diagBox.classList.add('hidden');
     } else if (res.supported && res.status === 'downloading') {
-      pill.className = 'text-xs bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-amber-300';
-      pill.title = 'Model AI lokal sedang diunduh di latar belakang browser';
-      pill.textContent = '⏳ Menyiapkan AI Lokal...';
-      pill.onclick = null;
-      if (dlBtn) {
-        dlBtn.classList.remove('hidden');
-        dlBtn.disabled = true;
-        dlBtn.onclick = null;
-        dlBtn.textContent = '⏳ Menyiapkan AI Lokal...';
-      }
+      const savedPct = window.FirebaseHybridAI.getLastNanoPercent?.() || 0;
+      this.renderNanoDownloadingUI({
+        pill,
+        dlBtn,
+        progressPanel,
+        percent: savedPct > 0 ? savedPct : null,
+        mode: 'background_poll',
+        checkCount: 1,
+        checkedAt: Date.now()
+      });
       if (diagBox) diagBox.classList.add('hidden');
       window.FirebaseHybridAI.startPassiveNanoAvailabilityPoll?.();
     } else if (res.supported && (res.status === 'downloadable' || res.status === 'after-download')) {
@@ -187,12 +258,14 @@ const SettingsManager = {
         dlBtn.textContent = 'Aktifkan AI Lokal di Browser';
         dlBtn.onclick = () => this.triggerChromeNanoDownloadUI();
       }
+      if (progressPanel) progressPanel.classList.add('hidden');
       if (diagBox) diagBox.classList.add('hidden');
     } else {
       pill.className = 'text-xs bg-blue-50 text-blue-800 px-2.5 py-1 rounded-full font-semibold border border-blue-200';
       pill.textContent = '☁️ Mode Cloud Aktif';
       pill.onclick = null;
       if (dlBtn) dlBtn.classList.add('hidden');
+      if (progressPanel) progressPanel.classList.add('hidden');
       if (diagBox) diagBox.classList.add('hidden');
     }
   },

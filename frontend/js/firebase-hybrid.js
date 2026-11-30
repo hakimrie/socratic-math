@@ -465,9 +465,34 @@ const NANO_EXPECTED_IO = {
   expectedOutputs: [{ type: "text", languages: ["en"] }]
 };
 
+const NANO_DL_PROGRESS_KEY = "guru_sobat_nano_dl_progress";
 let _nanoDownloadPromise = null;
 let _nanoPassivePollTimer = null;
-let _lastNanoPercent = 0;
+let _nanoPollCount = 0;
+let _lastNanoPercent = loadPersistedNanoPercent();
+
+function loadPersistedNanoPercent() {
+  try {
+    const raw = localStorage.getItem(NANO_DL_PROGRESS_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw);
+    // Expire stale progress entries older than 12 hours
+    if (parsed && typeof parsed.percent === "number" && Date.now() - (parsed.updatedAt || 0) < 12 * 3600 * 1000) {
+      return Math.min(99, Math.max(0, parsed.percent));
+    }
+  } catch (_) {}
+  return 0;
+}
+
+function savePersistedNanoPercent(pct) {
+  try {
+    if (pct >= 100) {
+      localStorage.removeItem(NANO_DL_PROGRESS_KEY);
+    } else if (typeof pct === "number" && pct > 0) {
+      localStorage.setItem(NANO_DL_PROGRESS_KEY, JSON.stringify({ percent: pct, updatedAt: Date.now() }));
+    }
+  } catch (_) {}
+}
 
 function emitNanoProgress(detail) {
   try {
@@ -485,18 +510,36 @@ function getLastNanoPercent() {
 
 /**
  * Read-only poll used when Chrome is ALREADY in `status === "downloading"` (e.g. after a page reload)
- * so we never invoke a duplicate `LanguageModel.create()` session against an in-flight download.
+ * so we never invoke a duplicate `LanguageModel.create()` session against an in-flight download,
+ * while emitting a live 3-second heartbeat so the UI proves the background download is active.
  */
 function startPassiveNanoAvailabilityPoll() {
   if (_nanoPassivePollTimer || _nanoDownloadPromise) return;
-  emitNanoProgress({ status: "downloading", percent: _lastNanoPercent > 0 ? _lastNanoPercent : null });
+  _nanoPollCount = 1;
+  emitNanoProgress({
+    status: "downloading",
+    mode: "background_poll",
+    percent: _lastNanoPercent > 0 ? _lastNanoPercent : null,
+    checkCount: _nanoPollCount,
+    checkedAt: Date.now()
+  });
   _nanoPassivePollTimer = setInterval(async () => {
     const res = await checkChromeNanoAvailability();
     if (res.supported && (res.status === "available" || res.status === "readily")) {
       clearInterval(_nanoPassivePollTimer);
       _nanoPassivePollTimer = null;
       _lastNanoPercent = 100;
-      emitNanoProgress({ status: "available", percent: 100 });
+      savePersistedNanoPercent(100);
+      emitNanoProgress({ status: "available", percent: 100, checkedAt: Date.now() });
+    } else if (res.supported && res.status === "downloading") {
+      _nanoPollCount += 1;
+      emitNanoProgress({
+        status: "downloading",
+        mode: "background_poll",
+        percent: _lastNanoPercent > 0 ? _lastNanoPercent : null,
+        checkCount: _nanoPollCount,
+        checkedAt: Date.now()
+      });
     } else if (!res.supported || (res.status !== "downloading" && res.status !== "downloadable" && res.status !== "after-download")) {
       clearInterval(_nanoPassivePollTimer);
       _nanoPassivePollTimer = null;
@@ -539,7 +582,8 @@ async function monitorChromeNanoDownload(onProgress) {
     const preCheck = await checkChromeNanoAvailability();
     if (preCheck.supported && (preCheck.status === "available" || preCheck.status === "readily")) {
       _lastNanoPercent = 100;
-      const donePayload = { status: "available", percent: 100 };
+      savePersistedNanoPercent(100);
+      const donePayload = { status: "available", percent: 100, checkedAt: Date.now() };
       emitNanoProgress(donePayload);
       if (onProgress) onProgress(donePayload);
       return { success: true, status: "available" };
@@ -562,12 +606,15 @@ async function monitorChromeNanoDownload(onProgress) {
             const bounded = Math.min(100, Math.max(0, rawPct));
             if (bounded > _lastNanoPercent) {
               _lastNanoPercent = bounded;
+              savePersistedNanoPercent(_lastNanoPercent);
             }
             const payload = {
               status: "downloading",
+              mode: "live_stream",
               percent: _lastNanoPercent,
               loaded: e.loaded,
-              total: e.total
+              total: e.total,
+              checkedAt: Date.now()
             };
             emitNanoProgress(payload);
             if (onProgress) onProgress(payload);
@@ -577,7 +624,8 @@ async function monitorChromeNanoDownload(onProgress) {
       const session = await window.LanguageModel.create(createOpts);
       if (session && typeof session.destroy === "function") session.destroy();
       _lastNanoPercent = 100;
-      const donePayload = { status: "available", percent: 100 };
+      savePersistedNanoPercent(100);
+      const donePayload = { status: "available", percent: 100, checkedAt: Date.now() };
       emitNanoProgress(donePayload);
       if (onProgress) onProgress(donePayload);
       return { success: true, status: "available" };
