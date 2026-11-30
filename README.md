@@ -1,52 +1,107 @@
-# 📐 Guru-Sobat: Socratic Math AI (Nusantara Edu-Edge)
+<div align="center">
+
+<img src="play-store-assets/app-icon-512x512.png" alt="Guru-Sobat Logo" width="104" />
+
+# Guru-Sobat: Socratic Math AI
+**Nusantara Edu-Edge • Hybrid On-Device & Cloud Math Tutor for Kurikulum Merdeka**
+
+[![Live Web App](https://img.shields.io/badge/%F0%9F%8C%90_Live_Web_App-socratic--math--38887.web.app-059669?style=for-the-badge)](https://socratic-math-38887.web.app/)
+[![Download Android APK](https://img.shields.io/badge/%F0%9F%93%B1_Android_APK-Download_Latest_Release-1d4ed8?style=for-the-badge)](https://github.com/hakimrie/socratic-math/releases/tag/v1.0.0-hackathon)
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Firebase AI Logic](https://img.shields.io/badge/Firebase_AI_Logic-Hybrid_Gemini_Nano_%E2%86%94_Cloud-emerald)](https://firebase.google.com/docs/ai-logic)
-[![Platform](https://img.shields.io/badge/Platform-Android_(Compose)_%7C_Chrome_Web-indigo)](#)
+[![Firebase AI Logic](https://img.shields.io/badge/Firebase_AI_Logic-Gemini_Nano_%E2%86%94_Cloud-10b981)](https://firebase.google.com/docs/ai-logic)
+[![Platform](https://img.shields.io/badge/Platform-Android_(Jetpack_Compose)_%7C_Chrome_Web-4f46e5)](#)
+[![Curriculum](https://img.shields.io/badge/Kurikulum_Merdeka-Fase_A_%E2%80%93_Fase_F_(SD%E2%80%93SMA)-0284c7)](#)
 
-An open-source **Socratic-dialogue mathematics tutor** for Indonesian students and teachers, aligned with **Kurikulum Merdeka (Fase A – Fase F)** and engineered for **Firebase AI Logic Hybrid Inference (Edge + Cloud)** across **Native Android** and **Chrome Web**.
+<br />
 
-Guru-Sobat never gives away final answers. Instead, it guides students step-by-step through four Socratic stages (*Pahami → Rancang → Hitung → Refleksi*), detects cognitive loops or shortcut attempts, and equips teachers with real-time class diagnostics—while supporting **offline 3T (Terdepan, Terluar, Tertinggal)** learning in low-connectivity regions with `0 KB` mobile data usage.
+<img src="play-store-assets/feature-graphic-1024x500.png" alt="Guru-Sobat Feature Banner" width="100%" />
+
+</div>
 
 ---
 
-## 🏆 Built for `#BuildHybridAI 2026` (Submission Disclosure)
+## 📖 Overview
 
-Per the official hackathon guidelines regarding pre-existing foundations, here is a transparent breakdown of what existed prior to November 11, 2026 vs. what was built specifically during the **#BuildHybridAI 2026** hackathon window (**November 12 – November 30, 2026**):
+**Guru-Sobat** is an open-source **Socratic-dialogue mathematics tutor** designed for Indonesian students and teachers (**Grades 1–12 / Fase A – Fase F Kurikulum Merdeka**), powered by **Firebase AI Logic Hybrid Inference** across **Native Android** and **Chrome Web**.
 
-- **Pre-existing foundation (Oct 15, 2026):** Local Python FastAPI web prototype (`backend/` + initial `frontend/`) with the *Kurikulum Merdeka* problem bank and server-side LLM endpoints.
-- **Built new during `#BuildHybridAI 2026` (Nov 12 – Nov 30, 2026):**
-  1. **Native Android App (`android/`) in Kotlin + Jetpack Compose:** Built from scratch with 4-tab Role-Based Access Control (`Belajar`, `Coretan`, `Guru`, `Hybrid AI`), 60fps state-driven Tutor Avatar (`IDLE` → `LISTENING` → `THINKING_LOCAL` → `THINKING_CLOUD` → `CELEBRATING`), millimeter-grid `Coretan` scratchpad, math symbol keyboard, and persistent chat history.
-  2. **Firebase AI Logic Hybrid Inference (Android + Chrome Web):** Full client-side hybrid routing (`PREFER_ON_DEVICE`, `ONLY_ON_DEVICE`, `PREFER_IN_CLOUD`, `ONLY_IN_CLOUD`) across **Android AICore Gemini Nano** (`com.google.firebase:firebase-ai` + `firebase-ai-ondevice`) and **Chrome Built-in AI** (`firebase/ai` v12.5), reading real `InferenceSource` (`ON_DEVICE` vs. `IN_CLOUD`) telemetry and escalating multimodal handwriting/photos to Cloud Gemini.
-  3. **Firebase Remote Config, App Check, Auth & Cloud Firestore Sync:** Dynamic hybrid model/mode governance via **Firebase Remote Config**, API protection via **Firebase App Check** (Play Integrity + reCAPTCHA Enterprise + Debug Provider), native Google / `belajar.id` Sign-In via **AndroidX Credential Manager**, and **real-time Firestore classroom intervention alerts** secured by hardened RBAC [`firestore.rules`](firestore.rules).
-  4. **Serverless Firebase Hosting & Offline 3T Mode:** Zero-backend Firebase Hosting web deployment (auto-configuring via `/__/firebase/init.json` + static curriculum fallback), Offline 3T zero-quota student mode, on-device **ML Kit GenAI Speech Recognition & Math-Aware TTS**, and instant **Bilingual (`ID | EN`)** switching.
+Unlike generic chatbots that hand out instant answers, Guru-Sobat acts as a patient Socratic companion: it guides learners step-by-step through four pedagogical stages (**1. Understand → 2. Plan → 3. Calculate → 4. Reflect**), intercepts shortcut/answer-seeking attempts on-device, verifies handwritten math steps on an interactive millimeter-grid scratchpad, and equips teachers with real-time classroom diagnostics—while enabling **0 KB mobile-data offline learning** for students in **3T (Terdepan, Terluar, Tertinggal)** regions.
+
+---
+
+## 📱 Product Showcase
+
+### Native Android App (Kotlin • Jetpack Compose • AICore Gemini Nano • S Pen)
+
+| **1. Socratic Tutor (On-Device Nano)** | **2. Atelier Scratchpad (`Coretan`)** | **3. Teacher Class Diagnostics** | **4. Hybrid AI Routing** |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/android-student-socratic.png" alt="Android Socratic Tutor with On-Device Gemini Nano" width="210" /> | <img src="docs/screenshots/android-scratchpad.png" alt="Android S Pen Millimeter Scratchpad" width="210" /> | <img src="docs/screenshots/android-teacher-dashboard.png" alt="Android Teacher Diagnostics & Alerts" width="210" /> | <img src="docs/screenshots/android-hybrid-ai-settings.png" alt="Android Hybrid AI Routing Settings" width="210" /> |
+| *Sub-second Socratic guidance on Qualcomm/Tensor NPU with `0 KB` data* | *Zero-slop `240Hz` S Pen & Bézier ink with **Gemini Vision** verification* | *Real-time Firestore intervention alerts & Lesson Co-Pilot* | *Seamless Edge (`Gemini Nano`) ↔ Cloud (`Gemini Flash`) control* |
+
+### Chrome Web App (Firebase Hosting • Chrome Built-in AI • KaTeX)
+
+| **Student Socratic Workspace & SIBI Problem Bank** | **Teacher Diagnostics, Heatmap & Lesson Co-Pilot** |
+| :---: | :---: |
+| <img src="docs/screenshots/web-student-workspace.png" alt="Web Student Socratic Workspace" width="460" /> | <img src="docs/screenshots/web-teacher-dashboard.png" alt="Web Teacher Diagnostics Dashboard" width="460" /> |
+| *160+ Kurikulum Merdeka exercises, Socratic scaffolding ladder, LaTeX math symbol dock, voice dictation, and interactive whiteboard* | *Live student cognitive-loop & bypass alerts, topic misconception heatmap, and 1-click differentiated Modul Ajar generator* |
+
+---
+
+## 🏗️ Hybrid AI Architecture
+
+```mermaid
+flowchart LR
+    subgraph Client["📱 Android (Jetpack Compose) & 🌐 Chrome Web"]
+        Input["Student Input<br/>(Text • Voice • Math Keyboard • Sketch)"]
+        Guard["On-Device Socratic Guardrail<br/>(Anti-Shortcut & Safety Check)"]
+        Router["Firebase AI Logic<br/>Hybrid Router"]
+        Nano["🟢 On-Device Gemini Nano<br/>(Android AICore Nano 4 Fast /<br/>Chrome LanguageModel API)"]
+    end
+
+    subgraph Cloud["☁️ Firebase & Google Cloud"]
+        AppCheck["Firebase App Check<br/>(Play Integrity & reCAPTCHA Enterprise)"]
+        GeminiCloud["🔵 Cloud Gemini Flash<br/>(gemini-3.8-flash / 3.5-flash-lite)"]
+        Firestore["🔥 Cloud Firestore & Auth<br/>(RBAC Classroom Alerts & Sync)"]
+        RemoteCfg["⚙️ Firebase Remote Config<br/>(Dynamic Model & Mode Policy)"]
+    end
+
+    Input --> Guard
+    Guard -- "Answer-Seeking Detected" --> Firestore
+    Guard -- "Valid Socratic Step" --> Router
+    RemoteCfg -. "Policy" .-> Router
+    Router -- "Text Chat (0 KB Quota)" --> Nano
+    Router -- "Coretan Sketch / Photo / Fallback" --> AppCheck
+    AppCheck --> GeminiCloud
+    Firestore --> Teacher["👩‍🏫 Teacher Dashboard<br/>(Real-Time Intervention)"]
+```
+
+### Why Hybrid Edge + Cloud Matters for Indonesian Education
+1. **Zero-Quota Equity (`ON_DEVICE`):** Routine Socratic math turns execute directly on **Android AICore (`Gemini Nano 4 Fast`)** or **Chrome Built-in AI (`LanguageModel`)**, consuming `0 KB` of mobile data and keeping minor students' dialogues private on their own device (**UU PDP No. 27/2022**).
+2. **Multimodal Cloud Escalation (`IN_CLOUD`):** When a student sketches geometry or algebra steps on the **Coretan** millimeter-grid canvas or snaps a photo of a printed textbook problem, Firebase AI Logic automatically escalates the turn to **Cloud Gemini Vision** (`gemini-3.8-flash`).
+3. **Resilient Offline 3T Mode:** Students without email accounts, Wi-Fi, or cellular coverage can tap **Offline 3T Student Mode** on Android to practice Kurikulum Merdeka math completely offline.
 
 ---
 
 ## ✨ Key Features
 
-### 1. 🔐 Role-Based Access Control (Student vs. Teacher), Google (`belajar.id`) & Offline 3T Mode
-- **Google Sign-In (`belajar.id`) + Email/Password**: Native one-tap Google Sign-In via **AndroidX Credential Manager** with automatic `belajar.id` account detection and a 1-step **First-Time Profile Completion** flow to set immutable RBAC fields (`role`, `classId`, `faseCode`, `schoolName`).
-- **Student (`Siswa`)**: Scoped strictly to **Belajar** (Socratic chat, Kurikulum Merdeka SIBI problem bank, collapsible `∑ fx` math keyboard, on-device voice dictation & TTS, persistent session history) and **Coretan** (interactive scratchpad). Students cannot access teacher diagnostics or AI routing settings.
-- **Teacher (`Guru`)**: Authenticated access via **Firebase Authentication** to **Guru** (live class telemetry, student intervention alerts, misconception heatmap, Kurikulum Merdeka Lesson Co-Pilot) and **Hybrid AI** settings, in addition to **Belajar** and **Coretan**.
-- **Offline 3T Student Mode**: One-tap **"Belajar Offline (Mode Siswa 3T)"** allows students without email accounts or internet quota to start learning immediately using on-device AI.
-- **Bilingual UI (`ID | EN`)**: Instant Indonesian / English language switching in the Android app.
+### 1. 🧠 Socratic Pedagogy & Anti-Cheat Guardrails
+- **Comprehension-Gated 4-Stage Stepper:** Guides learners through *1. Pahami (Understand) → 2. Rancang (Plan) → 3. Hitung (Calculate) → 4. Refleksi (Reflect)* with earned mastery micro-celebrations upon genuine step completion.
+- **Kurikulum Merdeka Problem Bank (Fase A – Fase F):** Built-in SIBI-aligned exercises spanning Grade 1 SD through Grade 12 SMA, enriched with Nusantara cultural contexts and AKM Numerasi problems.
+- **On-Device Anti-Shortcut Guardrail:** Detects answer-extraction prompts (e.g., *"langsung kasih jawaban akhirnya"*, *"give me the final answer"*) in `< 5 ms`, responds with a supportive Socratic redirection, and logs a real-time teacher alert.
+- **State-Driven 60fps Tutor Avatar & Voice Tools:** Expressive Jetpack Compose vector companion (`IDLE`, `LISTENING`, `THINKING_LOCAL`, `THINKING_CLOUD`, `CELEBRATING`), on-device speech dictation (ASR), and math-aware Indonesian/English Text-to-Speech (TTS).
 
-### 2. 🧠 Socratic Pedagogy, Motion Design & Anti-Cheat Guardrails
-- **4-Stage Connected Stepper**: Guides learners through *1. Pahami*, *2. Rancang*, *3. Hitung*, and *4. Refleksi* with earned mastery micro-celebrations upon completing Stage 4 without shortcuts.
-- **State-Driven Tutor Avatar & Fluid Streaming**: Lightweight 60fps Jetpack Compose vector avatar (`IDLE` → `LISTENING` → `THINKING_LOCAL` → `THINKING_CLOUD` → `CELEBRATING`), chunk-based token streaming reveal, morph-to-waveform voice button, and tactile haptics.
-- **Kurikulum Merdeka Taxonomy (Fase A – Fase F)**: Covers Grade 1 SD through Grade 12 SMA, including Nusantara cultural analogies and AKM Numerasi problems.
-- **Anti-Cheat Guardrails**: Intercepts answer-seeking prompts (e.g., *"berikan jawaban akhir"*, *"apa jawabannya langsung"*) without leaking solutions and logs an intervention alert for the teacher.
+### 2. ✏️ Precision Millimeter-Grid Scratchpad (`Coretan`)
+- **Zero-Slop `240Hz` S Pen & Stylus Engine (Android):** Custom low-latency pointer pipeline (`awaitEachGesture` + historical stylus motion coalescing), Quadratic Bézier midpoint smoothing, Fine/Bold nib presets, palm-to-stylus handoff, S Pen side-button segment eraser with live cursor, and full snapshot Undo/Redo.
+- **Gemini Vision Step Verification:** Exports proportional full-canvas bitmaps to **Gemini Flash** so Guru-Sobat can inspect handwritten equations and pinpoint the exact line where a sign or arithmetic slip occurred—without spoiling the final answer.
 
-### 3. ✏️ Interactive Scratchpad (`Coretan`)
-- Clean millimeter-grid canvas to write, highlight, erase, switch ink colors, undo/redo, and clear steps, paired with **Gemini Vision** step verification.
+### 3. 👩‍🏫 Role-Based Access Control (RBAC), `belajar.id` & Teacher Co-Pilot
+- **Student vs. Teacher Isolation:** One-tap Google / `belajar.id` Sign-In via **AndroidX Credential Manager** + Email/Password via **Firebase Authentication**. Students access **Learn** and **Scratchpad**; authenticated Teachers unlock **Teacher Diagnostics** and **Hybrid AI Preferences**.
+- **Real-Time Classroom Intervention:** Live Firestore `addSnapshotListener` surfaces students stuck in cognitive loops or attempting answer bypasses, alongside a topic misconception heatmap and **Differentiated Modul Ajar Co-Pilot**.
+- **Bilingual Interface (`ID | EN`):** Instant Bahasa Indonesia and English switching across both Android and Web.
 
-### 4. ⚡ Hybrid Frontier & Edge-Native AI
-- **Android App**: Supports hybrid routing between on-device **Gemini Nano (Android AICore)** and **Cloud Gemini (`gemini-3.8-flash` / `gemini-3.5-flash-lite`)** via Firebase AI Logic (`PREFER_ON_DEVICE`, `PREFER_IN_CLOUD`, `ONLY_ON_DEVICE`, `ONLY_IN_CLOUD`).
-- **Web Backend**: FastAPI server supporting **Google Gemini** (`google-genai`, default `gemini-3.8-flash`) and **Local SLMs** via OpenAI-compatible endpoints (Ollama / llama.cpp running Gemma 2, Gemma 4, or Sahabat-AI), backed by local Hybrid RAG (**SQLite + FTS5 BM25 + dense retrieval via Reciprocal Rank Fusion**, $k = 60$).
-
-### 5. 🛡️ Production Cloud Firestore Security Rules
-- [`firestore.rules`](firestore.rules) enforces default-deny access, strict user ownership, immutable identity/role fields (`uid`, `role`, `teacherId`, `studentId`, `createdAt`), classroom teacher verification, and UU PDP (No. 27/2022) data protection.
+### 4. 🛡️ Production Security & App Integrity
+- **Firebase App Check:** Enforces **Play Integrity** on production-signed Android builds (`BuildConfig.USE_DEBUG_APP_CHECK = false`) and **reCAPTCHA Enterprise** on Firebase Hosting Web.
+- **Hardened Cloud Firestore Rules:** [`firestore.rules`](firestore.rules) enforces default-deny access, strict UID ownership, immutable RBAC fields (`uid`, `role`, `teacherId`, `studentId`, `createdAt`), and verified classroom teacher membership.
 
 ---
 
@@ -59,43 +114,54 @@ socratic-math/
 │       ├── MainActivity.kt                   # Auth gate, RBAC navigation, animated bottom bar
 │       ├── data/
 │       │   ├── AppStrings.kt                 # Bilingual ID / EN string resources
-│       │   ├── AuthRepository.kt             # Google Credential Manager, Firebase Auth, Firestore & 3T profile
-│       │   ├── FirebaseHybridRepository.kt   # Hybrid Gemini Nano <-> Cloud (gemini-3.8-flash) router
-│       │   ├── KurikulumModels.kt            # Fase A-F metadata & SIBI problem bank
-│       │   ├── SocraticGuardrailEngine.kt    # Anti-cheat & Socratic scaffolding rules
+│       │   ├── AuthRepository.kt             # Credential Manager, Firebase Auth, Firestore & 3T profile
+│       │   ├── FirebaseHybridRepository.kt   # Hybrid Gemini Nano (AICore) <-> Cloud Gemini router
+│       │   ├── KurikulumModels.kt            # Fase A–F metadata & SIBI problem bank
+│       │   ├── SocraticGuardrailEngine.kt    # On-device anti-cheat & Socratic scaffolding rules
 │       │   └── VoiceSpeechRepository.kt      # On-device ASR & math-aware TTS
 │       └── ui/
-│           ├── AuthScreen.kt                 # Google Sign-In, Email/Password, Profile Completion & 3T Offline
-│           ├── GuruSobatTheme.kt             # Stitch Atelier design tokens
-│           ├── GuruSobatViewModel.kt         # App state, RBAC checks, mastery & session management
-│           ├── MotionComponents.kt           # Tutor avatar state machine, streaming text, haptics & celebrations
-│           ├── StudentWorkspaceScreen.kt     # Socratic chat, stepper, morphing composer & scratchpad
-│           └── TeacherAndSettingsScreens.kt  # Teacher diagnostics & Hybrid AI topology UI
-├── backend/                                  # FastAPI backend + Hybrid RAG + Local SLM swapper
-├── frontend/                                 # Web UI (HTML/CSS/JS + KaTeX)
-├── data/                                     # Local SQLite database directory (auto-generated)
-├── firebase.json                             # Firebase CLI configuration for Firestore rules & indexes
+│           ├── AuthScreen.kt                 # Google/belajar.id Sign-In, Onboarding & 3T Offline Mode
+│           ├── GuruSobatTheme.kt             # Nusantara Atelier design system & color tokens
+│           ├── GuruSobatViewModel.kt         # State, RBAC, Socratic progression & canvas export
+│           ├── MotionComponents.kt           # 60fps tutor avatar state machine, streaming & haptics
+│           ├── StudentWorkspaceScreen.kt     # Socratic chat, stepper, math keyboard & 240Hz Scratchpad
+│           └── TeacherAndSettingsScreens.kt  # Teacher diagnostics, Co-Pilot & AI mode preferences
+├── frontend/                                 # Serverless Web UI (Firebase JS SDK v13.4 + KaTeX)
+├── backend/                                  # Optional local FastAPI + Hybrid RAG + Ollama server
+├── docs/screenshots/                         # Android & Web product screenshots
+├── play-store-assets/                        # 512x512 App Icon & 1024x500 Feature Graphic
+├── firebase.json                             # Firebase Hosting & Firestore configuration
 ├── firestore.rules                           # Production Cloud Firestore RBAC security rules
 ├── firestore.indexes.json                    # Firestore composite index definitions
-├── requirements.txt                          # Python backend dependencies
-├── .env.example                              # Environment variable template
-└── README.md
+└── LICENSE                                   # Apache License 2.0
 ```
 
 ---
 
-## 🚀 Setup & Running the Project
+## 🚀 Getting Started
 
-### Option A: Android App (`android/`)
+### Option A: Serverless Web App (Firebase Hosting — Recommended)
+Try the live deployment immediately at **[socratic-math-38887.web.app](https://socratic-math-38887.web.app/)**, or deploy to your own Firebase project:
+
+```bash
+npm install -g firebase-tools
+firebase login
+firebase use --add
+firebase deploy --only hosting,firestore:rules
+```
+When hosted on Firebase (`*.web.app`), the web client automatically initializes via `/__/firebase/init.json`, loads the bundled Kurikulum Merdeka problem bank, and routes text chats between **Chrome Built-in AI (`LanguageModel` Gemini Nano)** and **Cloud Gemini** with non-blocking background model download tracking.
+
+---
+
+### Option B: Native Android App (`android/`)
 
 #### Prerequisites
 - **JDK 17** (`JavaVersion.VERSION_17`)
 - **Android Studio** (or Android SDK CLI tools with `compileSdk = 36`, `minSdk = 26`)
-- **Firebase CLI** (`npm install -g firebase-tools`) — only needed for deploying Firestore rules and registering App Check debug tokens
-- An Android emulator or physical device with USB debugging enabled
+- Physical Android device (Android 14+ with **Google AICore** recommended for on-device Gemini Nano) or emulator
 
-#### 1. Quick Start — Build & Run Offline (Zero Firebase Setup Required)
-The Google Services Gradle plugin is applied **conditionally** when `android/app/google-services.json` exists, so you can build and test **Mode Siswa 3T (Offline)** immediately after cloning:
+#### 1. Quick Start — Build & Run Offline (`0` Config Required)
+The Google Services plugin is applied conditionally, so you can build and run **Offline 3T Student Mode** immediately after cloning:
 ```bash
 cd android
 ./gradlew assembleDebug
@@ -103,112 +169,49 @@ cd android
 ```
 
 #### 2. Connect Live Firebase (Auth, Google Sign-In, Firestore & Firebase AI Logic)
-To enable live Cloud Gemini (`gemini-3.8-flash`), Google / `belajar.id` Sign-In, and Teacher classroom sync:
-
-1. **Create a Firebase Project** in the [Firebase Console](https://console.firebase.google.com/).
-2. **Register the Android App**:
-   - Package name: `id.gurusobat.socraticmath`
-   - Generate your local debug **SHA-1** fingerprint (required for Google Sign-In with Credential Manager):
-     ```bash
-     cd android
-     ./gradlew signingReport
-     ```
-     Copy the `SHA1` under `Variant: debug` and add it in **Firebase Console → Project Settings → Your Apps → Android app → Add fingerprint**.
-   - Download `google-services.json` and place it at:
-     ```text
-     android/app/google-services.json
-     ```
-     *(This file is gitignored; Gradle will automatically process it and generate `default_web_client_id` for Google Sign-In.)*
-3. **Enable Firebase Services** in Firebase Console:
-   - **Authentication → Sign-in method**: Enable **Email/Password**, **Google**, and *(optional)* **Anonymous** (for 3T guest sync).
-   - **Firestore Database**: Create a Cloud Firestore database.
-   - **Firebase AI Logic**: Enable the **Gemini Developer API** backend in **Build → AI Logic**.
-4. **Deploy Firestore Security Rules** from the repository root:
+1. Create a project in the [Firebase Console](https://console.firebase.google.com/) and enable **Authentication** (Google + Email/Password), **Cloud Firestore**, and **Firebase AI Logic** (Gemini Developer API).
+2. Register Android package `id.gurusobat.socraticmath`, add your SHA-1/SHA-256 certificate fingerprints (`./gradlew signingReport`), and place `google-services.json` in `android/app/google-services.json` *(gitignored)*.
+3. Deploy Firestore rules from the repository root:
    ```bash
-   firebase login
-   firebase use --add        # select your Firebase project
    firebase deploy --only firestore:rules
    ```
-5. **Register Your Device's App Check Debug Token** *(Required for `ONLY_IN_CLOUD` / Cloud Fallback in Debug Builds)*:
-   - Build and run the debug app on your device/emulator, then trigger a cloud chat or read Logcat:
-     ```bash
-     adb logcat -d | grep -i "DebugAppCheckProvider"
-     ```
-   - Copy the printed UUID debug token and register it via Firebase CLI:
-     ```bash
-     firebase appcheck:debugtokens:create <DEBUG_TOKEN_UUID> \
-       --project <YOUR_FIREBASE_PROJECT_ID> \
-       --app <YOUR_FIREBASE_ANDROID_APP_ID>
-     ```
-     *(Or register it manually in **Firebase Console → App Check → Apps → `⋮` → Manage debug tokens**.)*
-   - Remember to delete temporary debug tokens from Firebase Console when finished debugging.
-
-#### 3. Run Android Unit Tests
-```bash
-cd android
-./gradlew :app:testDebugUnitTest
-```
+4. *(Debug / Sideloaded Cloud Testing)* Grab the printed App Check debug UUID from Logcat (`adb logcat -d | grep DebugAppCheckProvider`) and register it under **Firebase Console → App Check → Apps → Manage debug tokens**.
+5. *(Google Play Release Bundle)* Create `android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`, gitignored) and run:
+   ```bash
+   cd android
+   ./gradlew testDebugUnitTest bundleRelease
+   ```
+   Signing with `keystore.properties` automatically disables the debug App Check provider and enforces **Google Play Integrity**.
 
 ---
 
-### Option B: Web App & FastAPI Backend (`backend/` + `frontend/`)
-
-#### Prerequisites
-- **Python 3.10+**
-- *(Optional for offline/edge mode)* [Ollama](https://ollama.com/) or `llama.cpp` server
-
-#### 1. Install Dependencies
+### Option C: Self-Hosted FastAPI Backend + Local Ollama SLM (`backend/` + `frontend/`)
+For school lab servers running local open-weight models (`gemma2:2b`, `gemma-4`, `sahabat-ai`) with local SQLite FTS5 + dense Hybrid RAG:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-```
-
-#### 2. Configure Environment Variables
-```bash
-cp .env.example .env
-```
-Edit `.env`:
-```env
-# Choose 'gemini' or 'local_slm'
-LLM_PROVIDER=gemini
-
-# If using Google Gemini:
-GEMINI_API_KEY=AIzaSy...
-GEMINI_MODEL=gemini-3.8-flash
-
-# If using Local SLM (Ollama / llama.cpp):
-LOCAL_SLM_BASE_URL=http://127.0.0.1:11434/v1
-LOCAL_SLM_MODEL=gemma2:2b
-```
-
-#### 3. Start the Server
-```bash
+cp .env.example .env   # set GEMINI_API_KEY or LOCAL_SLM_BASE_URL=http://127.0.0.1:11434/v1
 ./.venv/bin/python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 ```
-Open **[http://localhost:8000](http://localhost:8000)** in your browser.
-
-#### 4. Running 100% Offline with Ollama (Gemma)
-```bash
-ollama pull gemma2:2b
-```
-In the web app's **Pengaturan AI & Model** tab, select **Local SLM (Edge / Offline)**, set Base URL to `http://127.0.0.1:11434/v1`, set Model to `gemma2:2b`, test the connection, and save.
 
 ---
 
-## 🛠️ Troubleshooting
+## 📜 Project History & `#BuildHybridAI 2026` Disclosure
 
-| Issue | Cause & Fix |
-| :--- | :--- |
-| **`Firebase App Check token is invalid`** on `ONLY_IN_CLOUD` | Debug builds use `DebugAppCheckProviderFactory`. Grab the UUID from `adb logcat -d \| grep DebugAppCheckProvider` and register it in **Firebase Console → App Check → Apps → Manage debug tokens** (or via `firebase appcheck:debugtokens:create`). |
-| **`Google Sign-In membutuhkan Web Client ID`** | Make sure `android/app/google-services.json` is placed in `android/app/` (with Google Sign-In enabled and your debug SHA-1 added in Firebase Console), then rebuild (`./gradlew assembleDebug`). |
-| **`Error: Not in a Firebase app directory`** | Run `firebase deploy --only firestore:rules` from the **repository root** (where `firebase.json` lives), and ensure you've linked a project via `firebase use --add` or `--project <PROJECT_ID>`. |
+Per the official **Firebase Hybrid AI Hackathon (`#BuildHybridAI 2026`)** guidelines regarding pre-existing foundations, here is a transparent breakdown of what existed prior to November 11, 2026 versus what was built new during the hackathon window (**November 12 – November 30, 2026**):
+
+- **Pre-existing foundation (Oct 15, 2026):** Local Python FastAPI web prototype (`backend/` + initial `frontend/`) with the initial *Kurikulum Merdeka* problem bank and server-side LLM endpoints.
+- **Built new during `#BuildHybridAI 2026` (Nov 12 – Nov 30, 2026):**
+  1. **Native Android App (`android/`) in Kotlin + Jetpack Compose:** Built from scratch with 4-tab Role-Based Access Control (`Learn`, `Scratchpad`, `Teacher`, `Hybrid AI`), 60fps state-driven Tutor Avatar, zero-slop `240Hz` S Pen & Bézier `Coretan` scratchpad, math symbol keyboard, and persistent chat sessions.
+  2. **Firebase AI Logic Hybrid Inference (Android + Chrome Web):** End-to-end client-side hybrid routing (`PREFER_ON_DEVICE`, `ONLY_ON_DEVICE`, `PREFER_IN_CLOUD`, `ONLY_IN_CLOUD`) across **Android AICore Gemini Nano** (`firebase-bom:35.2.0` + `firebase-ai-ondevice:16.0.0-beta08` auto-probing `PREVIEW_FAST` Nano 4 Fast) and **Chrome Built-in AI** (`@firebase/ai` v13.4.0), reading real SDK `InferenceSource` (`ON_DEVICE` vs. `IN_CLOUD`) telemetry and escalating multimodal handwriting/photos to Cloud Gemini.
+  3. **Firebase Remote Config, App Check, Auth & Cloud Firestore Sync:** Dynamic hybrid model/mode governance via **Firebase Remote Config**, API protection via **Firebase App Check** (Play Integrity + reCAPTCHA Enterprise + Debug Provider), native Google / `belajar.id` Sign-In via **AndroidX Credential Manager**, and **real-time Firestore classroom intervention alerts** secured by hardened RBAC [`firestore.rules`](firestore.rules).
+  4. **Serverless Firebase Hosting, Offline 3T Mode & Play Store Assets:** Zero-backend Firebase Hosting web deployment (`/__/firebase/init.json` auto-init + static curriculum bundle + background Nano download heartbeat), Offline 3T zero-quota student mode, on-device ASR & math-aware TTS, bilingual `ID | EN` localization, custom adaptive launcher icons, and Google Play release bundle pipeline.
 
 ---
 
 ## 🤝 Contributing & License
-- **License**: Distributed under the **Apache License 2.0**. See [`LICENSE`](LICENSE) for full terms.
-- **Never commit secrets**: `.env`, `google-services.json`, `.firebaserc`, keystores, and local `*.db` files are ignored via `.gitignore`—keep them out of version control.
-- **Firebase Hosting (Serverless Web Demo)**: Deploy the static web client + Firestore rules in one command via `firebase deploy --only hosting,firestore:rules`. When hosted on Firebase (`*.web.app`), the web client automatically loads `/__/firebase/init.json` and the bundled curriculum JSON so Firebase AI Logic Hybrid Inference works out-of-the-box without requiring the Python backend.
-- **Security Rules**: Any changes to Firestore collections must be reflected in [`firestore.rules`](firestore.rules) to preserve Student/Teacher RBAC isolation.
-- Contributions aligned with Kurikulum Merdeka pedagogy, accessibility (3T / low-bandwidth optimization), and on-device inference are very welcome!
+
+- **License:** Distributed under the **Apache License 2.0**. See [`LICENSE`](LICENSE) for full terms.
+- **Security & Secrets:** Never commit `.env`, `google-services.json`, `.firebaserc`, `keystore.properties`, `*.jks`, or local `*.db` files—all are excluded via [`.gitignore`](.gitignore).
+- Contributions aligned with *Kurikulum Merdeka* pedagogy, 3T offline accessibility, and on-device AI optimization are welcome!
