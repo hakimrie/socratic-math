@@ -82,7 +82,7 @@ class FirebaseHybridRepository(private val context: Context) {
             .apply()
 
     var enableAppCheckDebug: Boolean
-        get() = prefs.getBoolean("app_check_debug", true)
+        get() = prefs.getBoolean("app_check_debug", BuildConfig.USE_DEBUG_APP_CHECK)
         set(value) = prefs.edit().putBoolean("app_check_debug", value).apply()
 
     var appLanguage: AppLanguage
@@ -137,7 +137,7 @@ class FirebaseHybridRepository(private val context: Context) {
 
         if (app != null && !appCheckConfigured) {
             try {
-                val factory = if (BuildConfig.DEBUG || enableAppCheckDebug) {
+            val factory = if (BuildConfig.USE_DEBUG_APP_CHECK) {
                     DebugAppCheckProviderFactory.getInstance()
                 } else {
                     PlayIntegrityAppCheckProviderFactory.getInstance()
@@ -648,14 +648,20 @@ class FirebaseHybridRepository(private val context: Context) {
         if (app == null) {
             val elapsed = System.currentTimeMillis() - start
             val nanoState = checkOnDeviceNanoStatus()
+            Log.w(TAG, "FirebaseApp unavailable during testHybridConnection (nanoState=$nanoState)")
+            val msg = if (appLanguage == AppLanguage.EN) {
+                "Cloud service is currently unreachable. Offline Socratic guidance remains ready for your study session."
+            } else {
+                "Layanan Cloud sedang tidak terjangkau. Panduan belajar Sokratik offline tetap siap digunakan."
+            }
             return HybridConnectionTestResult(
                 success = false,
                 source = InferenceSourceType.LOCAL_SIMULATION,
                 modelName = cloudModelName,
-                modeLabel = selectedMode.title,
+                modeLabel = selectedMode.localizedTitle(appLanguage),
                 latencyMs = elapsed,
                 sampleReply = "",
-                errorDetail = "google-services.json belum terpasang (AICore Nano: $nanoState). Mode Simulasi Sokratik 3T aktif."
+                errorDetail = msg
             )
         }
 
@@ -684,21 +690,26 @@ class FirebaseHybridRepository(private val context: Context) {
                 success = true,
                 source = actualSrc,
                 modelName = activeModelDisplay,
-                modeLabel = selectedMode.title,
+                modeLabel = selectedMode.localizedTitle(appLanguage),
                 latencyMs = elapsed,
-                sampleReply = response.text ?: "Koneksi Hybrid AI aktif."
+                sampleReply = response.text ?: "Koneksi AI aktif."
             )
         } catch (e: Exception) {
             Log.w(TAG, "testHybridConnection failed: ${e.message}", e)
             val elapsed = System.currentTimeMillis() - start
+            val fallbackErr = if (appLanguage == AppLanguage.EN) {
+                "Could not reach the AI service right now. Please check your network connection or switch to On-Device mode."
+            } else {
+                "Belum dapat terhubung ke layanan AI saat ini. Periksa koneksi internet Anda atau gunakan mode di perangkat."
+            }
             HybridConnectionTestResult(
                 success = false,
                 source = InferenceSourceType.LOCAL_SIMULATION,
                 modelName = cloudModelName,
-                modeLabel = selectedMode.title,
+                modeLabel = selectedMode.localizedTitle(appLanguage),
                 latencyMs = elapsed,
                 sampleReply = "",
-                errorDetail = e.localizedMessage ?: "Pastikan Firebase AI Logic diaktifkan & kredensial Firebase / AICore tersedia."
+                errorDetail = fallbackErr
             )
         }
     }

@@ -162,14 +162,14 @@ class AuthRepository(
         val webClientId = resolveGoogleWebClientId()
             ?: return Result.failure(
                 IllegalStateException(
-                    "Google Sign-In membutuhkan Web Client ID (default_web_client_id dari google-services.json atau google_web_client_id di strings.xml)."
+                    "Layanan Masuk dengan Google belum tersedia pada perangkat ini. Silakan masuk menggunakan email dan kata sandi."
                 )
             )
 
         val app = resolveConfiguredApp()
             ?: return Result.failure(
                 IllegalStateException(
-                    "Tambahkan google-services.json atau konfigurasi Firebase terlebih dahulu untuk menggunakan Google Sign-In."
+                    "Koneksi layanan akun sedang tidak tersedia. Silakan masuk menggunakan email atau gunakan Mode Siswa Offline."
                 )
             )
 
@@ -436,7 +436,7 @@ class AuthRepository(
         }
 
         return Result.failure(
-            IllegalStateException("Akun tidak ditemukan secara lokal. Daftar terlebih dahulu atau tambahkan google-services.json untuk Firebase Auth.")
+            IllegalStateException("Email atau kata sandi belum terdaftar. Periksa kembali atau pilih Daftar Akun.")
         )
     }
 

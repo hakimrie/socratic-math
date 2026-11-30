@@ -6,19 +6,19 @@ const DICTIONARY = {
     subtitle: 'Tutor Matematika Sokrates • Nusantara Edu-Edge',
     nav_student: 'Ruang Belajar Siswa',
     nav_teacher: 'Portal & Diagnostik Guru',
-    nav_settings: 'Arsitektur AI & Model',
+    nav_settings: 'Mode AI & Model',
     whiteboard_btn: 'Papan Coretan',
-    settings_title: 'Arsitektur AI & Model Swapper',
-    settings_desc: 'Pilih mesin inferensi: gunakan Firebase Hybrid AI (Gemini Nano di Chrome + Cloud Fallback), Google Gemini Frontier, atau Local SLM (Ollama / llama.cpp) untuk eksekusi offline.'
+    settings_title: 'Pengaturan AI Hibrida & Model',
+    settings_desc: 'Sesuaikan cara Guru-Sobat memproses pembelajaran matematika: memadukan pemrosesan lokal di perangkat yang cepat dan hemat kuota dengan penalaran multimodal Cloud.'
   },
   en: {
     subtitle: 'Socratic Math Tutor • Nusantara Edu-Edge',
     nav_student: 'Student Workspace',
     nav_teacher: 'Teacher Diagnostics',
-    nav_settings: 'AI Architecture & Models',
+    nav_settings: 'AI Mode & Models',
     whiteboard_btn: 'Scratchpad',
-    settings_title: 'AI Architecture & Model Swapper',
-    settings_desc: 'Choose your inference engine: Firebase Hybrid AI (On-Device Chrome Gemini Nano + Cloud Fallback), Google Gemini Frontier, or Local SLM (Ollama / llama.cpp) for offline execution.'
+    settings_title: 'Hybrid AI & Model Settings',
+    settings_desc: 'Customize how Guru-Sobat powers math learning—combining fast, data-saving on-device processing with multimodal Cloud reasoning.'
   }
 };
 

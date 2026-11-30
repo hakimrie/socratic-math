@@ -42,41 +42,57 @@ enum class ScaffoldingLevel(val id: String, val label: String, val instruction: 
 enum class HybridModeOption(
     val id: String,
     val title: String,
+    val titleEn: String,
     val badge: String,
-    val description: String
+    val description: String,
+    val descriptionEn: String
 ) {
     PREFER_ON_DEVICE(
         "prefer_on_device",
-        "PREFER_ON_DEVICE",
-        "Gemini Nano → Cloud Fallback",
-        "Prioritaskan eksekusi lokal Gemini Nano (Android AICore) untuk chat Sokratik berlatensi rendah & bebas kuota; otomatis beralih ke Cloud Gemini jika perangkat tidak mendukung atau membutuhkan penalaran lanjutan."
+        "Otomatis — Utamakan Perangkat",
+        "Auto — Prefer On-Device",
+        "Hemat Kuota • Lokal → Cloud",
+        "Gunakan AI di perangkat (Gemini Nano) untuk percakapan cepat & hemat kuota, lalu beralih otomatis ke Cloud bila dibutuhkan.",
+        "Use on-device AI (Gemini Nano) first for fast, zero-data Socratic chat, with automatic Cloud fallback when needed."
     ),
     PREFER_IN_CLOUD(
         "prefer_in_cloud",
-        "PREFER_IN_CLOUD",
-        "Cloud Gemini → Nano Offline",
-        "Gunakan Cloud Gemini Flash sebagai utama untuk akurasi maksimum, dan beralih otomatis ke Gemini Nano lokal saat perangkat kehilangan koneksi internet."
+        "Otomatis — Utamakan Cloud",
+        "Auto — Prefer Cloud",
+        "Cloud → Cadangan Offline",
+        "Utamakan penalaran Cloud untuk akurasi maksimum, dan beralih otomatis ke AI perangkat saat koneksi internet terputus.",
+        "Prioritize Cloud reasoning for maximum depth, switching automatically to on-device AI when offline."
     ),
     ONLY_ON_DEVICE(
         "only_on_device",
-        "ONLY_ON_DEVICE",
-        "100% Lokal Gemini Nano",
-        "Wajibkan eksekusi model di dalam perangkat (Zero-Bandwidth / Privasi Penuh). Gagal jika AICore / Gemini Nano belum tersedia di perangkat."
+        "Hanya di Perangkat (Offline)",
+        "On-Device Only (Offline)",
+        "100% Lokal • 0 KB Kuota",
+        "Jalankan seluruh bimbingan belajar 100% di dalam perangkat tanpa menggunakan kuota internet (privasi penuh).",
+        "Run all Socratic guidance 100% locally on your device with zero mobile data usage and full local privacy."
     ),
     ONLY_IN_CLOUD(
         "only_in_cloud",
-        "ONLY_IN_CLOUD",
-        "100% Cloud Gemini",
-        "Selalu jalankan inferensi menggunakan model Cloud Gemini melalui Firebase AI Logic."
-    )
+        "Hanya di Cloud",
+        "Cloud Only",
+        "100% Cloud",
+        "Selalu gunakan model Cloud untuk seluruh sesi percakapan dan analisis gambar soal.",
+        "Always use Cloud models for every tutoring turn and visual problem analysis."
+    );
+
+    fun localizedTitle(lang: AppLanguage): String =
+        if (lang == AppLanguage.EN) titleEn else title
+
+    fun localizedDescription(lang: AppLanguage): String =
+        if (lang == AppLanguage.EN) descriptionEn else description
 }
 
 enum class InferenceSourceType(val label: String, val shortBadge: String) {
-    ON_DEVICE("On-Device • Gemini Nano (AICore)", "ON_DEVICE • Nano"),
-    IN_CLOUD("Cloud Fallback • Gemini Flash", "IN_CLOUD • Gemini"),
-    CLOUD_VISION("Cloud Vision • Multimodal Gemini", "CLOUD • Vision"),
-    GUARDRAIL("Pedagogical Guardrail • Anti-Cheat", "GUARDRAIL"),
-    LOCAL_SIMULATION("Simulasi Pedagogis Sokratik (Demo Offline)", "DEMO • Sokratik")
+    ON_DEVICE("AI di Perangkat • Gemini Nano", "Lokal • Nano"),
+    IN_CLOUD("Cloud • Gemini Flash", "Cloud • Gemini"),
+    CLOUD_VISION("Visi Cloud • Multimodal", "Cloud • Vision"),
+    GUARDRAIL("Panduan Sokratik • Anti-Pintasan", "Sokratik"),
+    LOCAL_SIMULATION("Panduan Sokratik Offline", "Offline • Sokratik")
 }
 
 data class MathProblem(

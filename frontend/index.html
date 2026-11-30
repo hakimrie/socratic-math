@@ -85,7 +85,7 @@
           <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
           <circle cx="12" cy="12" r="3"/>
         </svg>
-        <span data-i18n="nav_settings">Arsitektur AI & Model</span>
+        <span data-i18n="nav_settings">Mode AI &amp; Model</span>
       </button>
     </nav>
 
@@ -667,134 +667,155 @@
       <div class="max-w-4xl mx-auto space-y-6">
         
         <div class="bg-white p-6 rounded-3xl border border-slate-200/90 shadow-subtle">
-          <h2 class="font-display font-bold text-slate-900 text-xl">Arsitektur AI & Model Swapper</h2>
-          <p class="text-xs text-slate-500 mt-1 leading-relaxed">
-            Pilih mesin inferensi sesuai infrastruktur sekolah: gunakan <strong>Google Gemini Frontier</strong> untuk kapasitas cloud multimodal penalaran foto soal matematika, atau alihkan ke <strong>Local SLM (Edge / Zero-Bandwidth)</strong> untuk eksekusi tanpa internet di server proktor ANBK sekolah 3T.
+          <h2 class="font-display font-bold text-slate-900 text-xl" data-i18n="settings_title">Pengaturan AI Hibrida &amp; Model</h2>
+          <p class="text-xs text-slate-500 mt-1 leading-relaxed" data-i18n="settings_desc">
+            Sesuaikan cara Guru-Sobat memproses pembelajaran matematika: memadukan pemrosesan lokal di perangkat yang cepat dan hemat kuota dengan penalaran multimodal Cloud.
           </p>
         </div>
 
-        <!-- Provider Switcher Choice Cards -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          
-          <!-- Radio Card 1: Firebase AI Logic Hybrid -->
-          <label class="relative flex flex-col p-6 bg-white border border-slate-200 rounded-3xl cursor-pointer hover:border-emerald-400 transition shadow-subtle group">
-            <div class="flex items-center justify-between mb-3">
-              <div class="flex items-center gap-3">
-                <span class="text-2xl">🔥</span>
-                <div>
-                  <span class="font-bold text-slate-900 text-sm block">Firebase Hybrid AI</span>
-                  <span class="text-[11px] text-slate-400">Gemini Nano &harr; Cloud Fallback</span>
-                </div>
+        <!-- Clean 3-Card Hybrid Topology Overview (Production End-User Friendly) -->
+        <div id="hybrid-overview-cards" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="flex flex-col p-6 bg-white border border-slate-200 rounded-3xl shadow-subtle">
+            <div class="flex items-center gap-3 mb-3">
+              <span class="text-2xl">⚡</span>
+              <div>
+                <span class="font-bold text-slate-900 text-sm block">AI di Perangkat</span>
+                <span class="text-[11px] text-slate-400">Hemat Kuota &amp; Respons Cepat</span>
               </div>
-              <input type="radio" name="provider_choice" value="firebase_hybrid" id="provider-firebase-radio" class="w-4 h-4 text-emerald-600 focus:ring-emerald-500">
             </div>
             <p class="text-xs text-slate-500 leading-relaxed">
-              Inferensi hibrida langsung di browser Chrome: prioritas <strong>Gemini Nano (On-Device)</strong> untuk chat cepat &amp; privat, otomatis fallback ke <strong>Cloud Gemini</strong> saat offline/vision.
+              Pada browser yang mendukung <strong>Gemini Nano</strong>, percakapan latihan matematika diproses langsung di perangkat Anda tanpa memakan kuota data.
             </p>
             <div class="mt-4 flex items-center gap-1.5 text-xs text-emerald-800 font-semibold bg-emerald-50 px-2.5 py-1 rounded-xl w-fit border border-emerald-200/80">
-              <span>●</span> Mode: <code>PREFER_ON_DEVICE</code>
+              <span>●</span> Kuota 0 KB (Lokal)
             </div>
-          </label>
+          </div>
 
-          <!-- Radio Card 2: Gemini Frontier -->
-          <label class="relative flex flex-col p-6 bg-white border border-slate-200 rounded-3xl cursor-pointer hover:border-blue-400 transition shadow-subtle group">
-            <div class="flex items-center justify-between mb-3">
-              <div class="flex items-center gap-3">
-                <span class="text-2xl">⚡</span>
-                <div>
-                  <span class="font-bold text-slate-900 text-sm block">Google Gemini Frontier</span>
-                  <span class="text-[11px] text-slate-400">Cloud API & Multimodal Tulisan Tangan</span>
-                </div>
+          <div class="flex flex-col p-6 bg-white border border-slate-200 rounded-3xl shadow-subtle">
+            <div class="flex items-center gap-3 mb-3">
+              <span class="text-2xl">🔄</span>
+              <div>
+                <span class="font-bold text-slate-900 text-sm block">Peralihan Hibrida Cerdas</span>
+                <span class="text-[11px] text-slate-400">Otomatis Tanpa Gangguan</span>
               </div>
-              <input type="radio" name="provider_choice" value="gemini" id="provider-gemini-radio" class="w-4 h-4 text-blue-600 focus:ring-blue-500">
             </div>
             <p class="text-xs text-slate-500 leading-relaxed">
-              Model mutakhir berbasis cloud dengan kecepatan tinggi, penalaran mendalam untuk membaca foto coretan rumus matematika tulisan tangan siswa.
+              Guru-Sobat memilih jalur pemrosesan terbaik secara otomatis sesuai kesiapan perangkat dan kondisi jaringan internet Anda.
             </p>
             <div class="mt-4 flex items-center gap-1.5 text-xs text-blue-700 font-semibold bg-blue-50 px-2.5 py-1 rounded-xl w-fit border border-blue-200/80">
-              <span>●</span> Model: <code>gemini-3.8-flash</code>
+              <span>●</span> Lokal &harr; Cloud Otomatis
             </div>
-          </label>
+          </div>
 
-          <!-- Radio Card 3: Local SLM Edge -->
-          <label class="relative flex flex-col p-6 bg-white border border-slate-200 rounded-3xl cursor-pointer hover:border-blue-400 transition shadow-subtle group">
-            <div class="flex items-center justify-between mb-3">
-              <div class="flex items-center gap-3">
-                <span class="text-2xl">💻</span>
-                <div>
-                  <span class="font-bold text-slate-900 text-sm block">Local SLM (Edge / Offline)</span>
-                  <span class="text-[11px] text-slate-400">PC Proktor ANBK / Ollama / llama.cpp</span>
-                </div>
+          <div class="flex flex-col p-6 bg-white border border-slate-200 rounded-3xl shadow-subtle">
+            <div class="flex items-center gap-3 mb-3">
+              <span class="text-2xl">📷</span>
+              <div>
+                <span class="font-bold text-slate-900 text-sm block">Visi &amp; Penalaran Cloud</span>
+                <span class="text-[11px] text-slate-400">Foto Soal &amp; Papan Coretan</span>
               </div>
-              <input type="radio" name="provider_choice" value="local_slm" id="provider-local-radio" class="w-4 h-4 text-blue-600 focus:ring-blue-500">
             </div>
             <p class="text-xs text-slate-500 leading-relaxed">
-              Dijalankan 100% lokal di PC Proktor ANBK atau Mini-PC sekolah tanpa koneksi internet (Zero-Bandwidth). Bebas kuota dan mematuhi UU PDP No. 27/2022.
+              Membaca foto buku cetak maupun tulisan tangan di <strong>Papan Coretan</strong> serta membimbing langkah hitung secara Sokratik.
             </p>
             <div class="mt-4 flex items-center gap-1.5 text-xs text-amber-800 font-semibold bg-amber-50 px-2.5 py-1 rounded-xl w-fit border border-amber-200/80">
-              <span>●</span> Mendukung: <code>Gemma 2</code>, <code>Gemma 4</code>, <code>Sahabat-AI</code>
+              <span>●</span> Multimodal Aktif
             </div>
-          </label>
-
+          </div>
         </div>
 
-        <!-- Configuration Details: Firebase AI Logic Hybrid -->
+        <!-- Local Self-Hosted Backend Switcher (Hidden automatically in production Hosting) -->
+        <div id="local-dev-provider-cards" class="hidden grid grid-cols-1 md:grid-cols-3 gap-4">
+          <label class="relative flex flex-col p-5 bg-white border border-slate-200 rounded-3xl cursor-pointer hover:border-emerald-400 transition shadow-subtle">
+            <div class="flex items-center justify-between mb-2">
+              <span class="font-bold text-slate-900 text-sm">Firebase Hybrid AI</span>
+              <input type="radio" name="provider_choice" value="firebase_hybrid" id="provider-firebase-radio" class="w-4 h-4 text-emerald-600">
+            </div>
+            <span class="text-xs text-slate-500">Gemini Nano &harr; Cloud Fallback</span>
+          </label>
+          <label class="relative flex flex-col p-5 bg-white border border-slate-200 rounded-3xl cursor-pointer hover:border-blue-400 transition shadow-subtle">
+            <div class="flex items-center justify-between mb-2">
+              <span class="font-bold text-slate-900 text-sm">Google Gemini API</span>
+              <input type="radio" name="provider_choice" value="gemini" id="provider-gemini-radio" class="w-4 h-4 text-blue-600">
+            </div>
+            <span class="text-xs text-slate-500">Server Backend FastAPI</span>
+          </label>
+          <label class="relative flex flex-col p-5 bg-white border border-slate-200 rounded-3xl cursor-pointer hover:border-blue-400 transition shadow-subtle">
+            <div class="flex items-center justify-between mb-2">
+              <span class="font-bold text-slate-900 text-sm">Local SLM (Ollama)</span>
+              <input type="radio" name="provider_choice" value="local_slm" id="provider-local-radio" class="w-4 h-4 text-blue-600">
+            </div>
+            <span class="text-xs text-slate-500">Server Lokal Offline</span>
+          </label>
+        </div>
+
+        <!-- User-Facing Hybrid AI Preferences Card -->
         <div id="firebase-config-card" class="bg-white p-6 rounded-3xl border border-slate-200 shadow-subtle space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
-              <h3 class="font-display font-bold text-slate-900 text-sm">Konfigurasi Firebase AI Logic (Hybrid Inference)</h3>
-              <p class="text-[11px] text-slate-400 mt-0.5">Menjalankan Gemini Nano di Chrome Desktop dengan fallback otomatis ke Gemini Cloud.</p>
+              <h3 class="font-display font-bold text-slate-900 text-sm">Preferensi Pemrosesan AI</h3>
+              <p class="text-[11px] text-slate-400 mt-0.5">Pilih prioritas pemrosesan dan model pendamping sesuai kebutuhan belajar Anda.</p>
             </div>
             <div id="chrome-nano-status-pill" class="text-xs bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full font-mono font-semibold">
-              Memeriksa Chrome Gemini Nano...
+              Memeriksa status AI perangkat...
             </div>
           </div>
 
-          <div>
-            <label for="setting-firebase-json" class="block text-xs font-semibold text-slate-600 mb-1">Firebase Web Config (JSON)</label>
-            <textarea id="setting-firebase-json" rows="4" placeholder='{"apiKey": "AIzaSy...", "authDomain": "your-app.firebaseapp.com", "projectId": "your-app", "appId": "1:123:web:abc"}' class="w-full text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
-            <span class="text-[11px] text-slate-400 mt-1 block">Salin objek <code>firebaseConfig</code> dari Firebase Console &rarr; Project Settings. Disimpan aman di <code>localStorage</code> browser.</span>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label for="setting-firebase-mode" class="block text-xs font-semibold text-slate-600 mb-1">Prioritas Pemrosesan</label>
+              <select id="setting-firebase-mode" class="custom-select w-full text-xs">
+                <option value="prefer_on_device">Otomatis — Utamakan Perangkat Lokal (Hemat Kuota)</option>
+                <option value="prefer_in_cloud">Otomatis — Utamakan Cloud (Penalaran Maksimum)</option>
+                <option value="only_on_device">Hanya di Perangkat (100% Offline)</option>
+                <option value="only_in_cloud">Hanya di Cloud</option>
+              </select>
+            </div>
+            <div>
+              <label for="setting-firebase-model" class="block text-xs font-semibold text-slate-600 mb-1">Model Cloud Pendamping</label>
+              <select id="setting-firebase-model" class="custom-select w-full text-xs">
+                <option value="gemini-3.8-flash">Gemini 3.8 Flash (Direkomendasikan — Cepat &amp; Akurat)</option>
+                <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Respons Ringan &amp; Kilat)</option>
+              </select>
+            </div>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label for="setting-firebase-mode" class="block text-xs font-semibold text-slate-600 mb-1">Inference Mode</label>
-              <select id="setting-firebase-mode" class="custom-select w-full font-mono text-xs">
-                <option value="prefer_on_device">PREFER_ON_DEVICE (Nano &rarr; Cloud)</option>
-                <option value="prefer_in_cloud">PREFER_IN_CLOUD (Cloud &rarr; Nano)</option>
-                <option value="only_on_device">ONLY_ON_DEVICE (Strict Nano)</option>
-                <option value="only_in_cloud">ONLY_IN_CLOUD (Strict Cloud)</option>
-              </select>
-            </div>
-            <div>
-              <label for="setting-firebase-model" class="block text-xs font-semibold text-slate-600 mb-1">Cloud Fallback Model</label>
-              <select id="setting-firebase-model" class="custom-select w-full font-mono text-xs">
-                <option value="gemini-3.8-flash">gemini-3.8-flash</option>
-                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
-                <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
-              </select>
-            </div>
-            <div>
-              <label for="setting-firebase-appcheck" class="block text-xs font-semibold text-slate-600 mb-1">App Check reCAPTCHA Site Key</label>
-              <div class="flex gap-1.5">
-                <select id="setting-firebase-appcheck-provider" class="custom-select font-mono text-[11px] w-28 shrink-0" title="Tipe Provider reCAPTCHA">
-                  <option value="enterprise">Enterprise</option>
-                  <option value="v3">reCAPTCHA v3</option>
-                </select>
-                <input type="text" id="setting-firebase-appcheck" placeholder="6Lc... (Site Key)" class="w-full text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          <!-- Only shown on localhost self-hosting when no Hosting config is present -->
+          <details id="firebase-custom-credentials-drawer" class="hidden bg-slate-50 rounded-xl border border-slate-200 p-3">
+            <summary class="text-xs font-semibold text-slate-600 cursor-pointer">
+              Pengaturan Koneksi Proyek (Self-Hosting Lokal)
+            </summary>
+            <div class="mt-3 space-y-3">
+              <div>
+                <label for="setting-firebase-json" class="block text-xs font-semibold text-slate-600 mb-1">Firebase Web Config (JSON)</label>
+                <textarea id="setting-firebase-json" rows="4" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "...", "appId": "..."}' class="w-full text-xs font-mono bg-white border border-slate-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+              </div>
+              <div>
+                <label for="setting-firebase-appcheck" class="block text-xs font-semibold text-slate-600 mb-1">App Check reCAPTCHA Site Key</label>
+                <div class="flex gap-1.5">
+                  <select id="setting-firebase-appcheck-provider" class="custom-select font-mono text-[11px] w-28 shrink-0" title="Tipe Provider reCAPTCHA">
+                    <option value="enterprise">Enterprise</option>
+                    <option value="v3">reCAPTCHA v3</option>
+                  </select>
+                  <input type="text" id="setting-firebase-appcheck" placeholder="Site Key" class="w-full text-xs font-mono bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
               </div>
             </div>
-          </div>
+          </details>
 
           <div class="pt-2 flex flex-wrap items-center gap-3">
             <button id="btn-save-firebase" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition cursor-pointer">
-              Simpan &amp; Aktifkan Hybrid AI
+              Simpan Preferensi
             </button>
             <button id="btn-test-firebase" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs border border-slate-200 transition cursor-pointer">
-              Uji Hybrid Inference
+              Uji Koneksi AI
+            </button>
+            <button id="btn-download-nano" class="hidden px-4 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold text-xs border border-amber-300 transition cursor-pointer">
+              Aktifkan AI Lokal di Browser
             </button>
           </div>
 
+          <div id="chrome-nano-diagnostic" class="hidden text-xs"></div>
           <div id="firebase-test-result" class="hidden text-xs"></div>
         </div>
 
@@ -870,27 +891,27 @@
           <div id="local-test-result" class="hidden text-xs"></div>
         </div>
 
-        <!-- Nusantara Edu-Edge Architectural Blueprint Banner -->
+        <!-- Production Privacy & Pedagogy Commitment Card -->
         <div class="bg-gradient-to-r from-slate-900 to-blue-950 text-white p-6 rounded-3xl shadow-card">
           <div class="flex items-center gap-3 mb-2">
-            <span class="text-2xl">🇮🇩</span>
-            <h4 class="font-display font-bold text-sm">Arsitektur Nusantara Edu-Edge: Pemerataan Pendidikan Daerah 3T</h4>
+            <span class="text-2xl">🛡️</span>
+            <h4 class="font-display font-bold text-sm">Komitmen Privasi &amp; Pembelajaran Sokratik Nusantara</h4>
           </div>
           <p class="text-xs text-slate-300 leading-relaxed mb-4">
-            Platform ini dapat beroperasi tanpa ketergantungan koneksi internet (Zero-Bandwidth Offline Inference) pada PC Proktor ANBK standar (Intel Core i5 / N100 dengan RAM 16GB). Saat terhubung kembali ke jaringan, modul dan telemetri dapat disinkronkan secara aman.
+            Guru-Sobat dirancang khusus untuk mendampingi siswa SD hingga SMA sesuai Kurikulum Merdeka dengan menjaga privasi data belajar serta mendorong kemandirian berpikir tanpa membocorkan kunci jawaban instan.
           </p>
-          <div class="grid grid-cols-3 gap-3 text-center text-xs">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-center text-xs">
             <div class="bg-white/10 p-3 rounded-2xl border border-white/10">
-              <span class="font-bold block text-sm">Gemma 2 / 4 SLM</span>
-              <span class="text-blue-200 text-[11px]">18 - 24 token/detik CPU</span>
+              <span class="font-bold block text-sm">Metode Sokratik</span>
+              <span class="text-blue-200 text-[11px]">Bimbingan bertahap anti-contek</span>
             </div>
             <div class="bg-white/10 p-3 rounded-2xl border border-white/10">
-              <span class="font-bold block text-sm">SQLite + FTS5</span>
-              <span class="text-blue-200 text-[11px]">RAG lokal in-process</span>
+              <span class="font-bold block text-sm">Ramah Daerah 3T</span>
+              <span class="text-blue-200 text-[11px]">Mendukung pemrosesan hemat kuota</span>
             </div>
             <div class="bg-white/10 p-3 rounded-2xl border border-white/10">
               <span class="font-bold block text-sm">UU PDP No. 27/2022</span>
-              <span class="text-blue-200 text-[11px]">Privasi data siswa terjamin</span>
+              <span class="text-blue-200 text-[11px]">Keamanan &amp; privasi data siswa</span>
             </div>
           </div>
         </div>
@@ -938,11 +959,11 @@
   </dialog>
 
   <!-- APPLICATION SCRIPTS -->
-  <script src="./js/i18n.js?v=1.0"></script>
-  <script type="module" src="./js/firebase-hybrid.js?v=2.0"></script>
+  <script src="./js/i18n.js?v=1.1"></script>
+  <script type="module" src="./js/firebase-hybrid.js?v=2.4"></script>
   <script src="./js/student.js?v=5.2"></script>
   <script src="./js/teacher.js?v=4.5"></script>
-  <script src="./js/settings.js?v=5.1"></script>
+  <script src="./js/settings.js?v=5.6"></script>
   <script src="./js/app.js?v=4.3"></script>
 </body>
 </html>

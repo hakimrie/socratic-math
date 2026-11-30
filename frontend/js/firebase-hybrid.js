@@ -286,15 +286,26 @@ async function resolveEffectiveInferenceMode(modeStr) {
   if (modeStr === "only_in_cloud") {
     return InferenceMode.ONLY_IN_CLOUD;
   }
+  const nano = await checkChromeNanoAvailability();
+  const isNanoReady = nano.supported && (nano.status === "available" || nano.status === "readily");
+
+  // If Chrome reports Gemini Nano is "downloadable" ("after-download") and the user just interacted
+  // (e.g. clicked Send or Test Hybrid), kick off the non-blocking Chrome download in the background
+  // while still serving the current turn immediately via Cloud Gemini so the UI never hangs!
+  if (
+    nano.supported &&
+    (nano.status === "downloadable" || nano.status === "after-download") &&
+    modeStr !== "only_in_cloud"
+  ) {
+    ensureBackgroundNanoDownload();
+  }
+
   if (modeStr === "only_on_device") {
     return InferenceMode.ONLY_ON_DEVICE;
   }
-  // Check if Chrome Gemini Nano is genuinely ready ("available" / "readily").
-  // When Nano is still "downloading" or "downloadable", @firebase/ai's PREFER_IN_CLOUD fallback
-  // calls LanguageModel.create() on any cloud error and blocks indefinitely waiting for download!
-  // Routing to ONLY_IN_CLOUD until Nano is ready prevents 25s hangs and surfaces real Cloud errors immediately.
-  const nano = await checkChromeNanoAvailability();
-  const isNanoReady = nano.supported && (nano.status === "available" || nano.status === "readily");
+
+  // When Nano is not yet "available", @firebase/ai's PREFER_IN_CLOUD / PREFER_ON_DEVICE would block
+  // on LanguageModel.create() waiting for multi-GB download. Route to ONLY_IN_CLOUD until download finishes.
   if (!isNanoReady) {
     return InferenceMode.ONLY_IN_CLOUD;
   }
@@ -361,23 +372,29 @@ function ensureAI() {
   return { ai: _aiInstance, cfg };
 }
 
-function buildHybridModelParams({ mode, cloudModel, systemInstruction }) {
+function buildHybridModelParams({ mode, cloudModel, systemInstruction, includeImageInput = false }) {
   const inCloudParams = {
     model: cloudModel || "gemini-3.8-flash",
     ...(systemInstruction ? { systemInstruction } : {})
   };
-  const onDeviceParams = systemInstruction
-    ? {
-        createOptions: {
-          initialPrompts: [{ role: "system", content: systemInstruction }]
-        }
-      }
-    : undefined;
+  // CRITICAL: @firebase/ai v13.4.0 defaults `expectedInputs` to `[{type:"text"}, {type:"image"}]`
+  // if omitted, which causes Chrome to return "unavailable" whenever `#prompt-api-multimodal-input`
+  // is not also enabled! Explicitly set text-only `expectedInputs` for text chat.
+  const expectedInputs = includeImageInput
+    ? [{ type: "text", languages: ["en"] }, { type: "image" }]
+    : [{ type: "text", languages: ["en"] }];
+  const createOptions = {
+    expectedInputs,
+    expectedOutputs: [{ type: "text", languages: ["en"] }],
+    ...(systemInstruction
+      ? { initialPrompts: [{ role: "system", content: systemInstruction }] }
+      : {})
+  };
 
   return {
     mode,
     inCloudParams,
-    ...(onDeviceParams ? { onDeviceParams } : {})
+    onDeviceParams: { createOptions }
   };
 }
 
@@ -443,41 +460,148 @@ ${langDirective}
 4. Never print bracketed template labels like "[Apresiasi]".`;
 }
 
+const NANO_EXPECTED_IO = {
+  expectedInputs: [{ type: "text", languages: ["en"] }],
+  expectedOutputs: [{ type: "text", languages: ["en"] }]
+};
+
+let _nanoDownloadPromise = null;
+let _nanoPassivePollTimer = null;
+let _lastNanoPercent = 0;
+
+function emitNanoProgress(detail) {
+  try {
+    window.dispatchEvent(new CustomEvent("guru-sobat:nano-progress", { detail }));
+  } catch (_) {}
+}
+
+function isDownloadingNano() {
+  return Boolean(_nanoDownloadPromise || _nanoPassivePollTimer);
+}
+
+function getLastNanoPercent() {
+  return _lastNanoPercent;
+}
+
+/**
+ * Read-only poll used when Chrome is ALREADY in `status === "downloading"` (e.g. after a page reload)
+ * so we never invoke a duplicate `LanguageModel.create()` session against an in-flight download.
+ */
+function startPassiveNanoAvailabilityPoll() {
+  if (_nanoPassivePollTimer || _nanoDownloadPromise) return;
+  emitNanoProgress({ status: "downloading", percent: _lastNanoPercent > 0 ? _lastNanoPercent : null });
+  _nanoPassivePollTimer = setInterval(async () => {
+    const res = await checkChromeNanoAvailability();
+    if (res.supported && (res.status === "available" || res.status === "readily")) {
+      clearInterval(_nanoPassivePollTimer);
+      _nanoPassivePollTimer = null;
+      _lastNanoPercent = 100;
+      emitNanoProgress({ status: "available", percent: 100 });
+    } else if (!res.supported || (res.status !== "downloading" && res.status !== "downloadable" && res.status !== "after-download")) {
+      clearInterval(_nanoPassivePollTimer);
+      _nanoPassivePollTimer = null;
+    }
+  }, 3000);
+}
+
 async function checkChromeNanoAvailability() {
   try {
     if (typeof window.LanguageModel !== "undefined" && typeof window.LanguageModel.availability === "function") {
-      const status = await window.LanguageModel.availability();
-      return { supported: true, status };
+      let status;
+      try {
+        status = await window.LanguageModel.availability(NANO_EXPECTED_IO);
+      } catch (_) {
+        status = await window.LanguageModel.availability();
+      }
+      return {
+        supported: status !== "unavailable" && status !== "no",
+        apiPresent: true,
+        status
+      };
     }
     if (window.ai && window.ai.languageModel && typeof window.ai.languageModel.capabilities === "function") {
       const caps = await window.ai.languageModel.capabilities();
-      return { supported: true, status: caps.available || "unknown" };
+      const avail = caps.available || "unknown";
+      return {
+        supported: avail !== "no" && avail !== "unavailable",
+        apiPresent: true,
+        status: avail
+      };
     }
-    return { supported: false, status: "unsupported" };
+    return { supported: false, apiPresent: false, status: "unsupported" };
   } catch (e) {
-    return { supported: false, status: "error", detail: e.message };
+    return { supported: false, apiPresent: Boolean(window.LanguageModel), status: "error", detail: e.message };
   }
 }
 
 async function monitorChromeNanoDownload(onProgress) {
   try {
-    if (typeof window.LanguageModel !== "undefined" && typeof window.LanguageModel.create === "function") {
-      const session = await window.LanguageModel.create({
-        monitor(m) {
-          m.addEventListener("downloadprogress", (e) => {
-            const pct = e.total ? Math.round((e.loaded / e.total) * 100) : Math.round((e.loaded || 0) * 100);
-            if (onProgress) onProgress({ status: "downloading", percent: Math.min(100, Math.max(0, pct)), loaded: e.loaded, total: e.total });
-          });
-        }
-      });
-      if (session && typeof session.destroy === "function") session.destroy();
-      if (onProgress) onProgress({ status: "available", percent: 100 });
+    const preCheck = await checkChromeNanoAvailability();
+    if (preCheck.supported && (preCheck.status === "available" || preCheck.status === "readily")) {
+      _lastNanoPercent = 100;
+      const donePayload = { status: "available", percent: 100 };
+      emitNanoProgress(donePayload);
+      if (onProgress) onProgress(donePayload);
       return { success: true, status: "available" };
     }
-    return { success: false, status: "unsupported" };
+    // If Chrome is ALREADY downloading in the background (e.g. started before a page refresh),
+    // do NOT call LanguageModel.create() again — passively poll availability() until ready!
+    if (preCheck.supported && preCheck.status === "downloading") {
+      startPassiveNanoAvailabilityPoll();
+      return { success: true, status: "downloading" };
+    }
+
+    if (typeof window.LanguageModel !== "undefined" && typeof window.LanguageModel.create === "function") {
+      const createOpts = {
+        ...NANO_EXPECTED_IO,
+        monitor(m) {
+          m.addEventListener("downloadprogress", (e) => {
+            const rawPct = e.total && e.total > 1
+              ? Math.round((e.loaded / e.total) * 100)
+              : Math.round((e.loaded || 0) * 100);
+            const bounded = Math.min(100, Math.max(0, rawPct));
+            if (bounded > _lastNanoPercent) {
+              _lastNanoPercent = bounded;
+            }
+            const payload = {
+              status: "downloading",
+              percent: _lastNanoPercent,
+              loaded: e.loaded,
+              total: e.total
+            };
+            emitNanoProgress(payload);
+            if (onProgress) onProgress(payload);
+          });
+        }
+      };
+      const session = await window.LanguageModel.create(createOpts);
+      if (session && typeof session.destroy === "function") session.destroy();
+      _lastNanoPercent = 100;
+      const donePayload = { status: "available", percent: 100 };
+      emitNanoProgress(donePayload);
+      if (onProgress) onProgress(donePayload);
+      return { success: true, status: "available" };
+    }
+    return { success: false, status: "unsupported", error: "window.LanguageModel tidak tersedia di Chrome ini." };
   } catch (err) {
-    return { success: false, status: "error", error: err?.message || String(err) };
+    const errMsg = err?.message || String(err);
+    emitNanoProgress({ status: "error", error: errMsg });
+    return { success: false, status: "error", error: errMsg };
   }
+}
+
+function ensureBackgroundNanoDownload(onProgress) {
+  if (_nanoDownloadPromise) {
+    // Download already in flight in this tab — attach progress listener via CustomEvent, never restart!
+    return _nanoDownloadPromise;
+  }
+  if (_nanoPassivePollTimer) {
+    return Promise.resolve({ success: true, status: "downloading" });
+  }
+  _nanoDownloadPromise = monitorChromeNanoDownload(onProgress).finally(() => {
+    _nanoDownloadPromise = null;
+  });
+  return _nanoDownloadPromise;
 }
 
 async function fileToGenerativePart(file) {
@@ -520,7 +644,10 @@ const FirebaseHybridAI = {
   },
 
   checkChromeNanoAvailability,
-  monitorChromeNanoDownload,
+  monitorChromeNanoDownload: ensureBackgroundNanoDownload,
+  isDownloadingNano,
+  getLastNanoPercent,
+  startPassiveNanoAvailabilityPoll,
   evaluateGuardrail,
 
   async streamSocraticChat({ faseId, topicName, scaffoldingLevel, messages, onChunk, onDone, onError }) {
@@ -583,7 +710,8 @@ const FirebaseHybridAI = {
       }
 
       const finalResponse = await streamResult.response;
-      const rawSrc = streamResult?.inferenceSource || finalResponse?.inferenceSource || (mode === InferenceMode.ONLY_IN_CLOUD ? "IN_CLOUD" : "IN_CLOUD");
+      const defaultSrc = mode === InferenceMode.ONLY_ON_DEVICE ? "ON_DEVICE" : "IN_CLOUD";
+      const rawSrc = streamResult?.inferenceSource || finalResponse?.inferenceSource || defaultSrc;
       const inferenceSource = String(rawSrc).toUpperCase();
 
       onDone({
@@ -595,8 +723,9 @@ const FirebaseHybridAI = {
       console.error("[FirebaseHybridAI] streamSocraticChat error:", err);
       const rawMsg = err?.message || String(err);
       if (/app check token is invalid/i.test(rawMsg)) {
+        console.warn("[FirebaseHybridAI] App Check validation error:", rawMsg);
         const friendly = new Error(
-          "Firebase App Check aktif pada project ini, namun Web App baru (Guru-Sobat Web) belum memiliki Site Key reCAPTCHA. Daftarkan reCAPTCHA (v3 atau Enterprise) untuk domain socratic-math-38887.web.app di Firebase Console → App Check → Apps → Guru-Sobat Web, lalu tempel Site Key di tab Arsitektur AI & Model."
+          "Sesi keamanan aplikasi perlu diperbarui. Silakan muat ulang halaman dan coba kembali."
         );
         if (onError) onError(friendly);
         return;
@@ -681,9 +810,9 @@ const FirebaseHybridAI = {
           );
           await Promise.race([getAppCheckToken(_appCheckInstance, false), acTimeout]);
         } catch (acErr) {
-          const acMsg = acErr?.message || String(acErr);
+          console.warn("[FirebaseHybridAI] App Check token exchange warning:", acErr);
           throw new Error(
-            `[Tahap 1 • App Check] ${acMsg} — Pastikan tombol biru 'Save' di Firebase Console → App Check → Fraud Defense sudah diklik untuk Site Key 6LeHljYu...`
+            "Verifikasi keamanan koneksi melampaui batas waktu. Matikan pemblokir skrip (AdBlocker) jika aktif, lalu muat ulang halaman."
           );
         }
       }
@@ -700,7 +829,7 @@ const FirebaseHybridAI = {
 
       const timeoutPromise = new Promise((_, reject) =>
         setTimeout(
-          () => reject(new Error(`Waktu tunggu habis (25 detik) [mode efektif: ${mode}, Nano: ${nanoInfo.status}]. Pastikan domain socratic-math-38887.web.app terdaftar pada Allowed Domains di reCAPTCHA Enterprise (Google Cloud Console) & reCAPTCHA Enterprise API aktif.`)),
+          () => reject(new Error("Waktu koneksi ke layanan AI habis (25 detik). Periksa koneksi internet Anda lalu coba kembali.")),
           25000
         )
       );

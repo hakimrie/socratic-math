@@ -18,7 +18,36 @@ const SettingsManager = {
     }
     await this.loadSettings();
     this.bindEvents();
+    this.bindNanoProgressListener();
     this.refreshChromeNanoStatus();
+  },
+
+  bindNanoProgressListener() {
+    if (this._nanoListenerBound) return;
+    this._nanoListenerBound = true;
+    window.addEventListener('guru-sobat:nano-progress', (ev) => {
+      const d = ev.detail || {};
+      const pill = document.getElementById('chrome-nano-status-pill');
+      const dlBtn = document.getElementById('btn-download-nano');
+      if (!pill) return;
+      if (d.status === 'available') {
+        pill.className = 'text-xs bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full font-semibold border border-emerald-200';
+        pill.textContent = '🟢 AI Perangkat: Aktif';
+        if (dlBtn) dlBtn.classList.add('hidden');
+        this.refreshChromeNanoStatus();
+      } else if (d.status === 'downloading') {
+        const pctLabel = typeof d.percent === 'number' ? `${d.percent}%` : '...';
+        pill.className = 'text-xs bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-amber-300';
+        pill.title = 'Model AI lokal sedang diunduh di latar belakang browser';
+        pill.onclick = null;
+        pill.textContent = `⏳ Mengunduh AI Lokal: ${pctLabel}`;
+        if (dlBtn) {
+          dlBtn.disabled = true;
+          dlBtn.onclick = null;
+          dlBtn.textContent = `⏳ Mengunduh (${pctLabel})...`;
+        }
+      }
+    });
   },
 
   async loadSettings() {
@@ -43,36 +72,128 @@ const SettingsManager = {
     this.updateNavbarBadge();
   },
 
+  async triggerChromeNanoDownloadUI() {
+    const pill = document.getElementById('chrome-nano-status-pill');
+    const dlBtn = document.getElementById('btn-download-nano');
+    const diagBox = document.getElementById('chrome-nano-diagnostic');
+    if (!window.FirebaseHybridAI) return;
+
+    // Hard guard: NEVER restart or overwrite UI if a download is already in progress!
+    if (window.FirebaseHybridAI.isDownloadingNano?.()) {
+      if (pill) pill.onclick = null;
+      if (dlBtn) {
+        dlBtn.disabled = true;
+        dlBtn.onclick = null;
+      }
+      return;
+    }
+
+    // Lock both pill and button immediately on first click so repeated/accidental clicks are ignored
+    if (pill) {
+      pill.onclick = null;
+      pill.className = 'text-xs bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-amber-300';
+      pill.textContent = '⏳ Mengunduh AI Lokal: 0%';
+    }
+    if (dlBtn) {
+      dlBtn.disabled = true;
+      dlBtn.onclick = null;
+      dlBtn.textContent = '⏳ Mengunduh (0%)...';
+    }
+
+    const mon = await window.FirebaseHybridAI.monitorChromeNanoDownload((prog) => {
+      if (prog.status === 'available') {
+        if (pill) {
+          pill.className = 'text-xs bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full font-semibold border border-emerald-200';
+          pill.textContent = '🟢 AI Perangkat: Aktif';
+          pill.onclick = null;
+        }
+        if (dlBtn) dlBtn.classList.add('hidden');
+      } else if (pill) {
+        const pctText = typeof prog.percent === 'number' ? `${prog.percent}%` : '...';
+        pill.textContent = `⏳ Mengunduh AI Lokal: ${pctText}`;
+      }
+    });
+
+    if (!mon.success) {
+      if (dlBtn) {
+        dlBtn.disabled = false;
+        dlBtn.textContent = 'Aktifkan AI Lokal di Browser';
+        dlBtn.onclick = () => this.triggerChromeNanoDownloadUI();
+      }
+      if (diagBox) {
+        diagBox.classList.remove('hidden');
+        diagBox.innerHTML = `
+          <div class="text-amber-900 bg-amber-100 p-3 rounded-xl border border-amber-300 space-y-1">
+            <div>⚠️ <strong>Model AI lokal belum dapat diunduh saat ini.</strong></div>
+            <div class="text-[11px] text-slate-600">Pastikan ruang penyimpanan perangkat mencukupi (minimal 22 GB kosong). Guru-Sobat tetap berjalan lancar menggunakan mode Cloud.</div>
+          </div>
+        `;
+      }
+    }
+    this.refreshChromeNanoStatus();
+  },
+
   async refreshChromeNanoStatus() {
     const pill = document.getElementById('chrome-nano-status-pill');
+    const dlBtn = document.getElementById('btn-download-nano');
+    const diagBox = document.getElementById('chrome-nano-diagnostic');
     if (!pill || !window.FirebaseHybridAI) return;
+
+    // If a download is actively tracked in this tab, preserve its live % text and keep click handlers disabled!
+    if (window.FirebaseHybridAI.isDownloadingNano?.()) {
+      const pct = window.FirebaseHybridAI.getLastNanoPercent?.() || 0;
+      pill.className = 'text-xs bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-amber-300';
+      pill.onclick = null;
+      if (!pill.textContent.includes('Mengunduh')) {
+        pill.textContent = `⏳ Mengunduh AI Lokal: ${pct}%`;
+      }
+      if (dlBtn) {
+        dlBtn.classList.remove('hidden');
+        dlBtn.disabled = true;
+        dlBtn.onclick = null;
+      }
+      return;
+    }
+
     const res = await window.FirebaseHybridAI.checkChromeNanoAvailability();
+
     if (res.supported && (res.status === 'available' || res.status === 'readily')) {
-      pill.className = 'text-xs bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-emerald-200';
-      pill.textContent = '🟢 Chrome Gemini Nano: Siap (On-Device)';
+      pill.className = 'text-xs bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full font-semibold border border-emerald-200';
+      pill.textContent = '🟢 AI Perangkat: Aktif';
       pill.onclick = null;
-    } else if (res.supported && (res.status === 'downloadable' || res.status === 'downloading' || res.status === 'after-download')) {
-      pill.className = 'text-xs bg-amber-100 hover:bg-amber-200 text-amber-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-amber-300 cursor-pointer transition';
-      pill.title = 'Klik untuk memantau persentase unduhan Gemini Nano (atau cek chrome://on-device-internals)';
-      pill.textContent = `⏳ Chrome Gemini Nano: ${res.status} (Klik Cek % / Cloud Aktif)`;
-      pill.onclick = async () => {
-        pill.textContent = '⏳ Memantau unduhan Nano (cek juga chrome://on-device-internals)...';
-        const mon = await window.FirebaseHybridAI.monitorChromeNanoDownload((prog) => {
-          if (prog.status === 'available') {
-            pill.className = 'text-xs bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-emerald-200';
-            pill.textContent = '🟢 Chrome Gemini Nano: Siap (100%)';
-          } else {
-            pill.textContent = `⏳ Mengunduh Gemini Nano: ${prog.percent}%`;
-          }
-        });
-        if (!mon.success && mon.error) {
-          pill.textContent = `⚠️ Nano: ${mon.error.slice(0, 48)}`;
-        }
-      };
+      if (dlBtn) dlBtn.classList.add('hidden');
+      if (diagBox) diagBox.classList.add('hidden');
+    } else if (res.supported && res.status === 'downloading') {
+      pill.className = 'text-xs bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-amber-300';
+      pill.title = 'Model AI lokal sedang diunduh di latar belakang browser';
+      pill.textContent = '⏳ Menyiapkan AI Lokal...';
+      pill.onclick = null;
+      if (dlBtn) {
+        dlBtn.classList.remove('hidden');
+        dlBtn.disabled = true;
+        dlBtn.onclick = null;
+        dlBtn.textContent = '⏳ Menyiapkan AI Lokal...';
+      }
+      if (diagBox) diagBox.classList.add('hidden');
+      window.FirebaseHybridAI.startPassiveNanoAvailabilityPoll?.();
+    } else if (res.supported && (res.status === 'downloadable' || res.status === 'after-download')) {
+      pill.className = 'text-xs bg-amber-100 hover:bg-amber-200 text-amber-800 px-2.5 py-1 rounded-full font-semibold border border-amber-300 cursor-pointer transition';
+      pill.title = 'Klik sekali untuk mengunduh model AI lokal agar hemat kuota';
+      pill.textContent = '⬇️ AI Lokal Tersedia (Klik Aktifkan)';
+      pill.onclick = () => this.triggerChromeNanoDownloadUI();
+      if (dlBtn) {
+        dlBtn.classList.remove('hidden');
+        dlBtn.disabled = false;
+        dlBtn.textContent = 'Aktifkan AI Lokal di Browser';
+        dlBtn.onclick = () => this.triggerChromeNanoDownloadUI();
+      }
+      if (diagBox) diagBox.classList.add('hidden');
     } else {
-      pill.className = 'text-xs bg-blue-50 text-blue-800 px-2.5 py-1 rounded-full font-mono font-semibold border border-blue-200';
-      pill.textContent = '☁️ Nano Tidak Terdeteksi (Auto Cloud Fallback)';
+      pill.className = 'text-xs bg-blue-50 text-blue-800 px-2.5 py-1 rounded-full font-semibold border border-blue-200';
+      pill.textContent = '☁️ Mode Cloud Aktif';
       pill.onclick = null;
+      if (dlBtn) dlBtn.classList.add('hidden');
+      if (diagBox) diagBox.classList.add('hidden');
     }
   },
 
@@ -92,24 +213,31 @@ const SettingsManager = {
     if (radioGemini) radioGemini.checked = isGemini;
     if (radioLocal) radioLocal.checked = isLocal;
 
+    const isHostedProd = Boolean(window.isStaticFirebaseHosting?.());
+    const devProviderCards = document.getElementById('local-dev-provider-cards');
+    const customCredDrawer = document.getElementById('firebase-custom-credentials-drawer');
+    if (devProviderCards) {
+      devProviderCards.classList.toggle('hidden', isHostedProd);
+    }
+    if (customCredDrawer) {
+      const needsLocalSetup = !isHostedProd && !window.FirebaseHybridAI?.isConfigured?.();
+      customCredDrawer.classList.toggle('hidden', !needsLocalSetup);
+    }
+
     // Provider config visibility & highlighting
     const firebaseCard = document.getElementById('firebase-config-card');
     const geminiCard = document.getElementById('gemini-config-card');
     const localCard = document.getElementById('local-config-card');
     if (firebaseCard) {
-      firebaseCard.classList.toggle('ring-2', isFirebase);
-      firebaseCard.classList.toggle('ring-emerald-500/70', isFirebase);
-      firebaseCard.classList.toggle('border-emerald-300', isFirebase);
+      firebaseCard.classList.toggle('ring-2', !isHostedProd && isFirebase);
+      firebaseCard.classList.toggle('ring-emerald-500/70', !isHostedProd && isFirebase);
+      firebaseCard.classList.toggle('border-emerald-300', !isHostedProd && isFirebase);
     }
     if (geminiCard) {
-      geminiCard.classList.toggle('ring-2', isGemini);
-      geminiCard.classList.toggle('ring-blue-500/70', isGemini);
-      geminiCard.classList.toggle('border-blue-300', isGemini);
+      geminiCard.classList.toggle('hidden', isHostedProd || !isGemini);
     }
     if (localCard) {
-      localCard.classList.toggle('ring-2', isLocal);
-      localCard.classList.toggle('ring-amber-500/70', isLocal);
-      localCard.classList.toggle('border-amber-300', isLocal);
+      localCard.classList.toggle('hidden', isHostedProd || !isLocal);
     }
 
     // Populate Firebase Hybrid fields
@@ -224,7 +352,7 @@ const SettingsManager = {
         }
         localStorage.setItem(this.PROVIDER_STORAGE_KEY, 'firebase_hybrid');
         if (typeof window.showToast === 'function') {
-          window.showToast('Firebase Hybrid AI aktif! (Gemini Nano ↔ Cloud Fallback)', 'success');
+          window.showToast('Preferensi pemrosesan AI berhasil disimpan!', 'success');
         }
         await this.loadSettings();
         this.refreshChromeNanoStatus();
@@ -237,10 +365,10 @@ const SettingsManager = {
       btnTestFirebase.addEventListener('click', async () => {
         const statusBox = document.getElementById('firebase-test-result');
         statusBox.classList.remove('hidden');
-        statusBox.innerHTML = '<span class="text-slate-500">Menguji Firebase AI Logic Hybrid Inference...</span>';
+        statusBox.innerHTML = '<span class="text-slate-500">Menguji koneksi layanan AI...</span>';
 
         if (!window.FirebaseHybridAI) {
-          statusBox.innerHTML = '<div class="text-rose-700">Module FirebaseHybridAI belum dimuat.</div>';
+          statusBox.innerHTML = '<div class="text-rose-700">Layanan AI belum siap. Silakan muat ulang halaman.</div>';
           return;
         }
 
@@ -270,11 +398,11 @@ const SettingsManager = {
         const res = await window.FirebaseHybridAI.testConnection();
         if (res.success) {
           const srcLabel = res.inferenceSource === 'ON_DEVICE'
-            ? '🟢 ON_DEVICE (Chrome Gemini Nano)'
-            : `☁️ ${res.inferenceSource} (Cloud Gemini Fallback)`;
+            ? '🟢 Di Perangkat (Lokal)'
+            : '☁️ Cloud Gemini';
           statusBox.innerHTML = `
             <div class="text-emerald-800 bg-emerald-50 p-3 rounded-xl border border-emerald-200 space-y-1">
-              <div>✅ <strong>Hybrid Inference Berhasil!</strong> Sumber: <strong>${srcLabel}</strong> | Latensi: <strong>${res.latencyMs} ms</strong></div>
+              <div>✅ <strong>Koneksi AI Aktif!</strong> Mode: <strong>${srcLabel}</strong> | Respons: <strong>${res.latencyMs} ms</strong></div>
               <div class="text-[11px] text-slate-600 italic">"${res.text}"</div>
             </div>
           `;

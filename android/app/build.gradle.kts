@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -7,6 +9,15 @@ plugins {
 if (file("google-services.json").exists()) {
   apply(plugin = "com.google.gms.google-services")
 }
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+  if (keystorePropsFile.exists()) {
+    keystorePropsFile.inputStream().use { load(it) }
+  }
+}
+val hasProductionKeystore = keystorePropsFile.exists() &&
+  !keystoreProps.getProperty("storeFile").isNullOrBlank()
 
 android {
   namespace = "id.gurusobat.socraticmath"
@@ -19,12 +30,35 @@ android {
     versionName = "1.0"
   }
 
+  signingConfigs {
+    if (hasProductionKeystore) {
+      create("releaseUpload") {
+        storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+        storePassword = keystoreProps.getProperty("storePassword")
+        keyAlias = keystoreProps.getProperty("keyAlias")
+        keyPassword = keystoreProps.getProperty("keyPassword")
+      }
+    }
+  }
+
   buildTypes {
+    debug {
+      buildConfigField("boolean", "USE_DEBUG_APP_CHECK", "true")
+    }
     release {
       isMinifyEnabled = false
-      // Uses debug signing fallback when no custom release keystore is configured so
-      // `./gradlew assembleRelease` produces an installable APK for GitHub Releases / judges.
-      signingConfig = signingConfigs.getByName("debug")
+      // Automatically uses Play Integrity App Check & upload keystore when `keystore.properties`
+      // is configured for Google Play Store, while falling back cleanly for direct APK sideloading.
+      signingConfig = if (hasProductionKeystore) {
+        signingConfigs.getByName("releaseUpload")
+      } else {
+        signingConfigs.getByName("debug")
+      }
+      buildConfigField(
+        "boolean",
+        "USE_DEBUG_APP_CHECK",
+        if (hasProductionKeystore) "false" else "true"
+      )
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }

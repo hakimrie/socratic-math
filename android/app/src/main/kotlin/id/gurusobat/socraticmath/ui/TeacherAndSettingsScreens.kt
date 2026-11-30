@@ -87,7 +87,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.FirebaseApp
 import id.gurusobat.socraticmath.data.AppLanguage
 import id.gurusobat.socraticmath.data.HybridModeOption
 import id.gurusobat.socraticmath.data.LocalAppStrings
@@ -1022,14 +1021,6 @@ fun HybridAiSettingsScreen(
         viewModel.refreshHybridRuntimeStatus()
     }
 
-    val activeFirebaseProjectId = remember(context, viewModel.firebaseProjectId) {
-        val fromApp = runCatching {
-            FirebaseApp.getApps(context).firstOrNull()?.options?.projectId
-        }.getOrNull()
-        fromApp?.takeIf { it.isNotBlank() }
-            ?: viewModel.firebaseProjectId.takeIf { it.isNotBlank() }
-            ?: (if (isEn) "Offline / Local Only" else "Offline / Lokal")
-    }
     val isFirebaseConnected = remember(context) {
         viewModel.hybridRepo.hasFirebaseConfiguration()
     }
@@ -1283,9 +1274,8 @@ fun HybridAiSettingsScreen(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = "Firebase AI Logic Router",
+                                    text = strings.topologyDispatcher,
                                     fontSize = 11.sp,
-                                    fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
                                     maxLines = 1,
@@ -1408,9 +1398,8 @@ fun HybridAiSettingsScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = option.title,
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
+                                        text = option.localizedTitle(viewModel.appLanguage),
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isSelected) Color.White else GuruSobatColors.TintaSamudra,
                                         maxLines = 1,
@@ -1428,7 +1417,6 @@ fun HybridAiSettingsScreen(
                                             Text(
                                                 text = if (isRec) strings.recommendedBadge else strings.offline3TBadge,
                                                 fontSize = 9.sp,
-                                                fontFamily = FontFamily.Monospace,
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (isRec) GuruSobatColors.OnSecondaryFixed else GuruSobatColors.OnTertiaryFixed,
                                                 softWrap = false,
@@ -1440,7 +1428,7 @@ fun HybridAiSettingsScreen(
                                 }
 
                                 Text(
-                                    text = option.description,
+                                    text = option.localizedDescription(viewModel.appLanguage),
                                     fontSize = 12.sp,
                                     color = if (isSelected) Color.White.copy(alpha = 0.90f) else GuruSobatColors.SlateMuted,
                                     lineHeight = 17.sp
@@ -1455,19 +1443,23 @@ fun HybridAiSettingsScreen(
                     modifier = Modifier.padding(vertical = 2.dp)
                 )
 
-                // Cloud Model Selector (Equal-width, single-line pills — never wraps mid-word!)
+                // Companion Cloud Model Selector
                 Text(
                     text = strings.cloudModelLabel,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = GuruSobatColors.TintaSamudra
                 )
+                val cloudCandidates = listOf(
+                    "gemini-3.8-flash" to "Gemini 3.8 Flash",
+                    "gemini-3.5-flash-lite" to "Gemini 3.5 Lite"
+                )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    listOf("gemini-3.8-flash", "gemini-3.5-flash-lite").forEach { candidate ->
-                        val selected = modelName == candidate
+                    cloudCandidates.forEach { (candidateId, displayLabel) ->
+                        val selected = modelName == candidateId
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = if (selected) GuruSobatColors.BiruIndigo else GuruSobatColors.SurfaceContainerLow,
@@ -1481,8 +1473,8 @@ fun HybridAiSettingsScreen(
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable {
                                     haptics.confirmTap()
-                                    modelName = candidate
-                                    persistSelection(mode, candidate)
+                                    modelName = candidateId
+                                    persistSelection(mode, candidateId)
                                 }
                         ) {
                             Box(
@@ -1490,10 +1482,9 @@ fun HybridAiSettingsScreen(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
                             ) {
                                 Text(
-                                    text = candidate,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    text = displayLabel,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                                     color = if (selected) Color.White else GuruSobatColors.BiruIndigo,
                                     maxLines = 1,
                                     softWrap = false,
@@ -1505,8 +1496,9 @@ fun HybridAiSettingsScreen(
                 }
 
                 if (savedBanner) {
+                    val modelDisplay = cloudCandidates.firstOrNull { it.first == modelName }?.second ?: modelName
                     Text(
-                        text = "${strings.savedBannerPrefix} (${mode.title} • $modelName).",
+                        text = "${strings.savedBannerPrefix} (${mode.localizedTitle(viewModel.appLanguage)} • $modelDisplay).",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = GuruSobatColors.ZamrudNano
@@ -1559,7 +1551,25 @@ fun HybridAiSettingsScreen(
                     )
                 }
 
-                // Cleanly Aligned Read-Only Environment Status Box (auto-populated from google-services.json)
+                // End-User Readiness & Security Status Card
+                val isNanoAvailable = viewModel.onDeviceNanoStatus.startsWith("AVAILABLE")
+                val isNanoDownloadable = viewModel.onDeviceNanoStatus.startsWith("DOWNLOADABLE")
+                val isNanoDownloading = viewModel.onDeviceNanoStatus.startsWith("DOWNLOADING") || viewModel.isDownloadingNano
+                val friendlyNanoStatus = when {
+                    isNanoAvailable -> {
+                        val suffix = viewModel.onDeviceNanoStatus.substringAfter("AVAILABLE", "").trim()
+                        if (isEn) "Active $suffix".trim() else "Aktif $suffix".trim()
+                    }
+                    isNanoDownloading -> if (isEn) "Downloading…" else "Mengunduh…"
+                    isNanoDownloadable -> if (isEn) "Ready to Activate" else "Tersedia (Ketuk Aktifkan)"
+                    else -> if (isEn) "Auto Cloud Mode" else "Mode Cloud Otomatis"
+                }
+                val friendlyCloudModel = if (modelName == "gemini-3.5-flash-lite") {
+                    "Gemini 3.5 Flash-Lite"
+                } else {
+                    "Gemini 3.8 Flash"
+                }
+
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = GuruSobatColors.SurfaceContainerLow,
@@ -1570,29 +1580,19 @@ fun HybridAiSettingsScreen(
                         modifier = Modifier.padding(12.dp)
                     ) {
                         EnvironmentStatusRow(
-                            label = "Firebase Project",
-                            value = activeFirebaseProjectId,
-                            valueColor = GuruSobatColors.BiruIndigo
-                        )
-                        HorizontalDivider(color = GuruSobatColors.SurfaceContainer)
-                        EnvironmentStatusRow(
-                            label = if (isEn) "App Integrity" else "Integritas Aplikasi",
-                            value = if (isFirebaseConnected) "App Check Active" else "Offline Mode",
+                            label = if (isEn) "Service Protection" else "Keamanan Layanan",
+                            value = if (isFirebaseConnected) {
+                                if (isEn) "Protected" else "Terlindungi"
+                            } else {
+                                if (isEn) "Offline Mode" else "Mode Offline"
+                            },
                             valueColor = if (isFirebaseConnected) GuruSobatColors.ZamrudNano else GuruSobatColors.KunyitNusantara,
                             dotColor = if (isFirebaseConnected) GuruSobatColors.ZamrudNano else GuruSobatColors.KunyitNusantara
                         )
                         HorizontalDivider(color = GuruSobatColors.SurfaceContainer)
                         EnvironmentStatusRow(
-                            label = if (isEn) "Cloud Model" else "Model Cloud",
-                            value = modelName,
-                            valueColor = GuruSobatColors.TintaSamudra
-                        )
-                        HorizontalDivider(color = GuruSobatColors.SurfaceContainer)
-                        val isNanoAvailable = viewModel.onDeviceNanoStatus.startsWith("AVAILABLE")
-                        val isNanoDownloadable = viewModel.onDeviceNanoStatus.startsWith("DOWNLOADABLE")
-                        EnvironmentStatusRow(
-                            label = "AICore Gemini Nano",
-                            value = viewModel.onDeviceNanoStatus,
+                            label = if (isEn) "On-Device AI" else "AI di Perangkat",
+                            value = friendlyNanoStatus,
                             valueColor = if (isNanoAvailable) GuruSobatColors.ZamrudNano else GuruSobatColors.BiruIndigo,
                             dotColor = if (isNanoAvailable) GuruSobatColors.ZamrudNano else GuruSobatColors.KunyitNusantara
                         )
@@ -1625,9 +1625,9 @@ fun HybridAiSettingsScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = if (viewModel.isDownloadingNano) {
-                                        if (isEn) "Preparing On-Device Gemini Nano…" else "Menyiapkan Gemini Nano di Perangkat…"
+                                        if (isEn) "Preparing On-Device AI…" else "Menyiapkan AI di Perangkat…"
                                     } else {
-                                        if (isEn) "Activate / Download Gemini Nano" else "Aktifkan / Unduh Gemini Nano"
+                                        if (isEn) "Activate On-Device AI" else "Aktifkan AI di Perangkat"
                                     },
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 12.sp
@@ -1636,18 +1636,14 @@ fun HybridAiSettingsScreen(
                         }
                         HorizontalDivider(color = GuruSobatColors.SurfaceContainer)
                         EnvironmentStatusRow(
-                            label = "Firebase Remote Config",
-                            value = if (viewModel.isRemoteConfigSynced) {
-                                if (isEn) "Synced Live" else "Tersinkronisasi"
-                            } else {
-                                if (isEn) "In-App Defaults" else "Default Lokal"
-                            },
-                            valueColor = if (viewModel.isRemoteConfigSynced) GuruSobatColors.ZamrudNano else GuruSobatColors.SlateMuted
+                            label = if (isEn) "Companion Cloud Model" else "Model Cloud Pendamping",
+                            value = friendlyCloudModel,
+                            valueColor = GuruSobatColors.TintaSamudra
                         )
                     }
                 }
 
-                // Live Latency Benchmark Action
+                // Connection Check Action
                 Button(
                     onClick = {
                         haptics.confirmTap()
@@ -1679,17 +1675,17 @@ fun HybridAiSettingsScreen(
                     )
                 }
 
-                // Equal-Height 2x2 Telemetry Result Grid (bound to genuine SDK InferenceSource)
+                // Clean 2x2 Connection Summary Grid
                 val testRes = viewModel.connectionTestResult
                 val latencyDisplay = when {
                     testRes != null -> "${testRes.latencyMs} ms"
                     isEn -> "— (Tap Test)"
-                    else -> "— (Klik Uji)"
+                    else -> "— (Ketuk Uji)"
                 }
                 val routeDisplay = when {
                     testRes != null -> testRes.source.shortBadge
-                    isNanoPrimary -> "PREFER: ON_DEVICE"
-                    else -> "PREFER: IN_CLOUD"
+                    isNanoPrimary -> if (isEn) "On-Device First" else "Utama: Lokal"
+                    else -> if (isEn) "Cloud First" else "Utama: Cloud"
                 }
 
                 Surface(
@@ -1707,20 +1703,18 @@ fun HybridAiSettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = if (isEn) "LATEST TELEMETRY" else "TELEMETRI TERAKHIR",
+                                text = if (isEn) "CONNECTION SUMMARY" else "RINGKASAN KONEKSI",
                                 fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
                                 color = GuruSobatColors.BiruIndigo
                             )
                             Text(
                                 text = when {
                                     testRes == null -> if (isEn) "READY" else "SIAP"
-                                    testRes.success -> "VERIFIED (${testRes.source.name})"
+                                    testRes.success -> if (isEn) "ACTIVE" else "AKTIF"
                                     else -> strings.testFallbackPrefix
                                 },
                                 fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
                                 color = if (testRes == null || testRes.success) GuruSobatColors.ZamrudNano else GuruSobatColors.KunyitNusantara
                             )
@@ -1733,7 +1727,7 @@ fun HybridAiSettingsScreen(
                                 .height(IntrinsicSize.Max)
                         ) {
                             TelemetryGridCell(
-                                label = if (isEn) "SDK InferenceSource" else "Sumber Inferensi SDK",
+                                label = if (isEn) "Processing Route" else "Jalur Pemrosesan",
                                 value = routeDisplay,
                                 valueColor = if (testRes?.source == id.gurusobat.socraticmath.data.InferenceSourceType.ON_DEVICE || (testRes == null && isNanoPrimary)) {
                                     GuruSobatColors.ZamrudNano
@@ -1745,7 +1739,7 @@ fun HybridAiSettingsScreen(
                                     .fillMaxHeight()
                             )
                             TelemetryGridCell(
-                                label = if (isEn) "Measured Latency" else "Latensi Terukur",
+                                label = if (isEn) "Response Time" else "Waktu Respons",
                                 value = latencyDisplay,
                                 valueColor = GuruSobatColors.BiruIndigo,
                                 modifier = Modifier
@@ -1761,9 +1755,9 @@ fun HybridAiSettingsScreen(
                                 .height(IntrinsicSize.Max)
                         ) {
                             TelemetryGridCell(
-                                label = if (isEn) "Data Usage" else "Kuota Data",
+                                label = if (isEn) "Data Usage" else "Pemakaian Kuota",
                                 value = if (testRes?.source == id.gurusobat.socraticmath.data.InferenceSourceType.ON_DEVICE || (testRes == null && isNanoPrimary)) {
-                                    "0 KB (On-Device)"
+                                    if (isEn) "0 KB (Local)" else "0 KB (Lokal)"
                                 } else {
                                     "~1.4 KB (Cloud)"
                                 },
@@ -1773,7 +1767,7 @@ fun HybridAiSettingsScreen(
                                     .fillMaxHeight()
                             )
                             TelemetryGridCell(
-                                label = if (isEn) "Guardrail" else "Guardrail",
+                                label = if (isEn) "Learning Mode" else "Mode Belajar",
                                 value = if (isEn) "Socratic Active" else "Sokratik Aktif",
                                 valueColor = GuruSobatColors.TintaSamudra,
                                 modifier = Modifier

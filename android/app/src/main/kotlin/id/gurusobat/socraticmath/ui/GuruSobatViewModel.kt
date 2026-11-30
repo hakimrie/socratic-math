@@ -839,8 +839,13 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
             } catch (e: Exception) {
                 val idx = messages.indexOfFirst { it.id == assistantId }
                 if (idx >= 0) {
+                    val friendlyErr = if (appLanguage == AppLanguage.EN) {
+                        "Unable to reach the AI tutor right now. Please check your internet connection or switch to On-Device mode."
+                    } else {
+                        "Belum dapat terhubung ke layanan AI saat ini. Periksa koneksi internet Anda atau beralih ke mode di perangkat."
+                    }
                     messages[idx] = messages[idx].copy(
-                        text = "Terjadi kendala saat menjalankan inferensi (${selectedHybridMode.title}): ${e.localizedMessage ?: "Periksa pengaturan model AI."}",
+                        text = friendlyErr,
                         sourceType = InferenceSourceType.LOCAL_SIMULATION,
                         isStreaming = false
                     )

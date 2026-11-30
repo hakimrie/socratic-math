@@ -42,6 +42,10 @@ venv.bak/
 google-services.json
 android/app/google-services.json
 GoogleService-Info.plist
+*.jks
+*.keystore
+keystore.properties
+android/keystore.properties
 
 # Database files & SQLite runtime storage
 *.db
