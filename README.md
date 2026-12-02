@@ -6,7 +6,7 @@
 **Nusantara Edu-Edge • Hybrid On-Device & Cloud Math Tutor for Kurikulum Merdeka**
 
 [![Live Web App](https://img.shields.io/badge/%F0%9F%8C%90_Live_Web_App-socratic--math--38887.web.app-059669?style=for-the-badge)](https://socratic-math-38887.web.app/)
-[![Download Android APK](https://img.shields.io/badge/%F0%9F%93%B1_Android_APK-Download_Latest_Release-1d4ed8?style=for-the-badge)](https://github.com/hakimrie/socratic-math/releases/tag/v1.0.0-hackathon)
+[![Download Android APK](https://img.shields.io/badge/%F0%9F%93%B1_Android_APK-Download_Latest_Release-1d4ed8?style=for-the-badge)](https://github.com/hakimrie/socratic-math/releases/tag/v1.0.1)
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Firebase AI Logic](https://img.shields.io/badge/Firebase_AI_Logic-Gemini_Nano_%E2%86%94_Cloud-10b981)](https://firebase.google.com/docs/ai-logic)
