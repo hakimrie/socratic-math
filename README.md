@@ -35,7 +35,7 @@ Unlike generic chatbots that hand out instant answers, Guru-Sobat acts as a pati
 
 | **1. Socratic Tutor (On-Device Nano)** | **2. Atelier Scratchpad (`Coretan`)** | **3. Teacher Class Diagnostics** | **4. Hybrid AI Routing** |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/android-student-socratic.png" alt="Android Socratic Tutor with On-Device Gemini Nano" width="210" /> | <img src="docs/screenshots/android-scratchpad.png" alt="Android S Pen Millimeter Scratchpad" width="210" /> | <img src="docs/screenshots/android-teacher-dashboard.png" alt="Android Teacher Diagnostics & Alerts" width="210" /> | <img src="docs/screenshots/android-hybrid-ai-settings.png" alt="Android Hybrid AI Routing Settings" width="210" /> |
+| <img src="docs/screenshots/android-student-socratic.png?v=1.0.1" alt="Android Socratic Tutor with On-Device Gemini Nano" width="175" /> | <img src="docs/screenshots/android-scratchpad.png?v=1.0.1" alt="Android S Pen Millimeter Scratchpad" width="175" /> | <img src="docs/screenshots/android-teacher-dashboard.png?v=1.0.1" alt="Android Teacher Diagnostics & Alerts" width="175" /> | <img src="docs/screenshots/android-hybrid-ai-settings.png?v=1.0.1" alt="Android Hybrid AI Routing Settings" width="175" /> |
 | *Sub-second Socratic guidance on Qualcomm/Tensor NPU with `0 KB` data* | *Zero-slop `240Hz` S Pen & Bézier ink with **Gemini Vision** verification* | *Real-time Firestore intervention alerts & Lesson Co-Pilot* | *Seamless Edge (`Gemini Nano`) ↔ Cloud (`Gemini Flash`) control* |
 
 ### Chrome Web App (Firebase Hosting • Chrome Built-in AI • KaTeX)
