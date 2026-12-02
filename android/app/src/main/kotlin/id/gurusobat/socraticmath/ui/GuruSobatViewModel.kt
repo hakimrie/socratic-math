@@ -714,13 +714,9 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
         messages.clear()
         socraticStage = 1
         val welcomeText = if (appLanguage == AppLanguage.EN) {
-            "Hi! I'm Guru-Sobat, your Socratic math companion.\n\n" +
-                "I won't give away the final answer—I'll guide you step-by-step on any math problem. " +
-                "Type or snap a photo of your problem, or pick a practice question from the Problem Bank."
+            "Hi! I'm Guru-Sobat. Type or snap a math problem, or pick one from the Problem Bank—I'll guide you step-by-step."
         } else {
-            "Halo! Aku Guru-Sobat, teman belajar matematikamu.\n\n" +
-                "Aku tidak akan langsung memberi kunci jawaban, melainkan memandumu langkah demi langkah untuk soal matematika apa pun. " +
-                "Ketik atau foto soalmu, atau pilih latihan dari Bank Soal."
+            "Halo! Aku Guru-Sobat. Ketik atau foto soal matematikamu, atau pilih dari Bank Soal—aku pandu langkah demi langkah."
         }
         messages.add(
             ChatMessage(
@@ -731,7 +727,8 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                     InferenceSourceType.ON_DEVICE
                 } else {
                     InferenceSourceType.IN_CLOUD
-                }
+                },
+                isWelcome = true
             )
         )
     }

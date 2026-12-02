@@ -131,7 +131,8 @@ data class ChatMessage(
     val attachedBitmap: Bitmap? = null,
     val attachmentLabel: String? = null,
     val isStreaming: Boolean = false,
-    val latencyMs: Long? = null
+    val latencyMs: Long? = null,
+    val isWelcome: Boolean = false
 )
 
 data class WhiteboardStroke(

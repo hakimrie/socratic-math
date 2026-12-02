@@ -569,8 +569,8 @@ fun StudentWorkspaceScreen(
                                 },
                                 interactionSource = inputInteractionSource,
                                 textStyle = TextStyle(
-                                    fontSize = 15.sp,
-                                    lineHeight = 21.sp,
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 19.sp,
                                     color = GuruSobatColors.TintaSamudra
                                 ),
                                 cursorBrush = SolidColor(GuruSobatColors.BiruIndigo),
@@ -580,12 +580,12 @@ fun StudentWorkspaceScreen(
                                         contentAlignment = Alignment.CenterStart,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 28.dp)
+                                            .heightIn(min = 24.dp)
                                     ) {
                                         if (displayedFieldValue.text.isEmpty()) {
                                             Text(
                                                 text = if (viewModel.isListening) strings.listeningPlaceholder else strings.inputPlaceholder,
-                                                fontSize = 14.sp,
+                                                fontSize = 13.sp,
                                                 color = if (viewModel.isListening) GuruSobatColors.BiruIndigo else GuruSobatColors.Outline,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -596,7 +596,7 @@ fun StudentWorkspaceScreen(
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)
+                                    .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 4.dp)
                             )
 
                             // Bottom Action Toolbar: Compact Multimodal Tools (Left) + Voice & Send (Right)
@@ -969,134 +969,131 @@ private fun ChatBubbleItem(
     val isUser = message.isUser
 
     if (!isUser) {
-        // Stitch AI Socratic Guide Bubble (Left-Aligned)
-        Row(
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            TutorAvatarStateMachine(
-                state = avatarState,
-                size = 34.dp,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-
-            Card(
-                shape = RoundedCornerShape(
-                    topStart = 2.dp,
-                    topEnd = 16.dp,
-                    bottomStart = 16.dp,
-                    bottomEnd = 16.dp
-                ),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .animateContentSize(
-                        animationSpec = spring(
-                            dampingRatio = 0.85f,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
+        // Stitch AI Socratic Guide Bubble (Full-width Left-Aligned for comfortable reading)
+        Card(
+            shape = RoundedCornerShape(
+                topStart = 4.dp,
+                topEnd = 16.dp,
+                bottomStart = 16.dp,
+                bottomEnd = 16.dp
+            ),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(
+                    animationSpec = spring(
+                        dampingRatio = 0.85f,
+                        stiffness = Spring.StiffnessMediumLow
                     )
-            ) {
-                Column {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        // Header Row: "Guru Sokratik" + Live Animated Telemetry Pulse Badge
+                )
+        ) {
+            Column {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    // Header Row: Compact Avatar + "Guru Sokratik" + Live Animated Telemetry Pulse Badge
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp)
+                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            TutorAvatarStateMachine(
+                                state = avatarState,
+                                size = 22.dp
+                            )
                             Text(
                                 text = strings.socraticTutorLabel,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = GuruSobatColors.BiruIndigo
                             )
-
-                            val src = message.sourceType ?: if (isExpectedLocal) {
-                                InferenceSourceType.ON_DEVICE
-                            } else {
-                                InferenceSourceType.IN_CLOUD
-                            }
-                            AnimatedTelemetryBadge(
-                                sourceType = src,
-                                latencyMs = message.latencyMs,
-                                isStreaming = message.isStreaming
-                            )
                         }
 
-                        val isLocalSource = when (message.sourceType) {
-                            InferenceSourceType.ON_DEVICE,
-                            InferenceSourceType.LOCAL_SIMULATION,
-                            InferenceSourceType.GUARDRAIL -> true
-                            InferenceSourceType.IN_CLOUD,
-                            InferenceSourceType.CLOUD_VISION -> false
-                            null -> isExpectedLocal
+                        val src = message.sourceType ?: if (isExpectedLocal) {
+                            InferenceSourceType.ON_DEVICE
+                        } else {
+                            InferenceSourceType.IN_CLOUD
                         }
-
-                        SmoothStreamingText(
-                            text = message.text,
-                            isStreaming = message.isStreaming,
-                            isLocalInference = isLocalSource,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = GuruSobatColors.TintaSamudra
+                        AnimatedTelemetryBadge(
+                            sourceType = src,
+                            latencyMs = message.latencyMs,
+                            isStreaming = message.isStreaming
                         )
                     }
 
-                    // Stitch Bottom Footer Strip (Pedagogical Direction + TTS Speaker)
-                    AnimatedVisibility(
-                        visible = !message.isStreaming,
-                        enter = expandVertically(spring(dampingRatio = 0.85f)) + fadeIn(tween(220)),
-                        exit = shrinkVertically() + fadeOut(tween(120))
+                    val isLocalSource = when (message.sourceType) {
+                        InferenceSourceType.ON_DEVICE,
+                        InferenceSourceType.LOCAL_SIMULATION,
+                        InferenceSourceType.GUARDRAIL -> true
+                        InferenceSourceType.IN_CLOUD,
+                        InferenceSourceType.CLOUD_VISION -> false
+                        null -> isExpectedLocal
+                    }
+
+                    SmoothStreamingText(
+                        text = message.text,
+                        isStreaming = message.isStreaming,
+                        isLocalInference = isLocalSource,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = GuruSobatColors.TintaSamudra
+                    )
+                }
+
+                // Stitch Bottom Footer Strip (Pedagogical Direction + TTS Speaker; hidden on welcome card)
+                AnimatedVisibility(
+                    visible = !message.isStreaming && !message.isWelcome,
+                    enter = expandVertically(spring(dampingRatio = 0.85f)) + fadeIn(tween(220)),
+                    exit = shrinkVertically() + fadeOut(tween(120))
+                ) {
+                    Surface(
+                        color = GuruSobatColors.SurfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Surface(
-                            color = GuruSobatColors.SurfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Lightbulb,
-                                        contentDescription = null,
-                                        tint = GuruSobatColors.KunyitNusantara,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = strings.socraticHintFooter,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = GuruSobatColors.SlateMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Icon(
+                                    Icons.Default.Lightbulb,
+                                    contentDescription = null,
+                                    tint = GuruSobatColors.KunyitNusantara,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = strings.socraticHintFooter,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = GuruSobatColors.SlateMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
 
-                                IconButton(
-                                    onClick = onSpeak,
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .springPressScale()
-                                ) {
-                                    Icon(
-                                        imageVector = if (isSpeaking) Icons.Default.StopCircle else Icons.AutoMirrored.Filled.VolumeUp,
-                                        contentDescription = if (isSpeaking) strings.stopSpeakDesc else strings.speakDesc,
-                                        tint = if (isSpeaking) Color(0xFFDC2626) else GuruSobatColors.BiruIndigo,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                            IconButton(
+                                onClick = onSpeak,
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .springPressScale()
+                            ) {
+                                Icon(
+                                    imageVector = if (isSpeaking) Icons.Default.StopCircle else Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = if (isSpeaking) strings.stopSpeakDesc else strings.speakDesc,
+                                    tint = if (isSpeaking) Color(0xFFDC2626) else GuruSobatColors.BiruIndigo,
+                                    modifier = Modifier.size(15.dp)
+                                )
                             }
                         }
                     }
