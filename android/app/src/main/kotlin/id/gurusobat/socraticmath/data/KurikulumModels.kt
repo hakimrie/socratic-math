@@ -3,6 +3,7 @@ package id.gurusobat.socraticmath.data
 import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import id.gurusobat.socraticmath.a2ui.A2uiSurface
 
 enum class ProblemCategory(val id: String, val label: String) {
     ALL("all", "Semua"),
@@ -132,7 +133,8 @@ data class ChatMessage(
     val attachmentLabel: String? = null,
     val isStreaming: Boolean = false,
     val latencyMs: Long? = null,
-    val isWelcome: Boolean = false
+    val isWelcome: Boolean = false,
+    val a2uiSurface: A2uiSurface? = null
 )
 
 data class WhiteboardStroke(

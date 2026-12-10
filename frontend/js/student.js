@@ -1085,7 +1085,10 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
       renderPending = false;
       lastRenderTime = performance.now();
       if (!fullReply && !isFinal) return;
-      contentContainer.innerHTML = this.formatMathAndMarkdown(fullReply, !isFinal, isFinal && !guardrailTriggered);
+      const displayReply = (!isFinal && window.GuruSobatA2UI?.stripStreamingA2uiBlock)
+        ? window.GuruSobatA2UI.stripStreamingA2uiBlock(fullReply)
+        : fullReply;
+      contentContainer.innerHTML = this.formatMathAndMarkdown(displayReply, !isFinal, isFinal && !guardrailTriggered);
       if (isFinal) {
         contentContainer.querySelectorAll('.typing-cursor, .math-streaming-preview').forEach(el => el.remove());
       }
@@ -1147,7 +1150,31 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
 
         streamCompleted = true;
         cancelPendingStreamRender();
+
+        const isCloudTurn = inferenceSource === 'IN_CLOUD' || inferenceSource === 'CLOUD_VISION';
+        let parsedA2ui = null;
+        if (isCloudTurn && window.GuruSobatA2UI?.extractAndParse) {
+          parsedA2ui = window.GuruSobatA2UI.extractAndParse(fullReply);
+          fullReply = parsedA2ui.cleanText;
+        } else if (window.GuruSobatA2UI?.stripStreamingA2uiBlock) {
+          fullReply = window.GuruSobatA2UI.stripStreamingA2uiBlock(fullReply);
+        }
         flushStreamRender(true);
+
+        if (parsedA2ui?.surface && window.GuruSobatA2UI?.renderSurface) {
+          const surfaceEl = window.GuruSobatA2UI.renderSurface(parsedA2ui.surface, {
+            onAction: (event) => {
+              if (event?.userMessageText) {
+                this.sendMessage(event.userMessageText);
+              }
+            },
+            renderMath: (el) => this.renderMathInElement(el)
+          });
+          if (surfaceEl) {
+            contentContainer.parentNode.insertBefore(surfaceEl, contentContainer.nextSibling);
+            this.scrollToBottom(false);
+          }
+        }
 
         if (inferenceSource && inferenceSource !== 'GUARDRAIL') {
           const srcBadge = document.createElement('div');
@@ -2138,7 +2165,26 @@ Ketik atau unggah foto soal matematika apa saja, atau pilih latihan dari Bank So
       }
 
       if (loadingDiv.parentNode) streamInner.removeChild(loadingDiv);
-      const assistantDiv = this.appendMessage('assistant', data.reply, data.guardrail_triggered);
+      const isCloudVision = data.inferenceSource === 'IN_CLOUD' || data.inferenceSource === 'CLOUD_VISION';
+      const parsedVisionA2ui = (isCloudVision && window.GuruSobatA2UI?.extractAndParse)
+        ? window.GuruSobatA2UI.extractAndParse(data.reply)
+        : null;
+      const visionDisplayText = parsedVisionA2ui ? parsedVisionA2ui.cleanText : data.reply;
+      const assistantDiv = this.appendMessage('assistant', visionDisplayText, data.guardrail_triggered);
+      if (parsedVisionA2ui?.surface && assistantDiv && window.GuruSobatA2UI?.renderSurface) {
+        const msgContent = assistantDiv.querySelector('.message-content');
+        const surfaceEl = window.GuruSobatA2UI.renderSurface(parsedVisionA2ui.surface, {
+          onAction: (event) => {
+            if (event?.userMessageText) {
+              this.sendMessage(event.userMessageText);
+            }
+          },
+          renderMath: (el) => this.renderMathInElement(el)
+        });
+        if (msgContent && surfaceEl) {
+          msgContent.parentNode.insertBefore(surfaceEl, msgContent.nextSibling);
+        }
+      }
       if (useFirebaseHybrid && assistantDiv) {
         const bubble = assistantDiv.querySelector('.chat-bubble-assistant');
         if (bubble) {
