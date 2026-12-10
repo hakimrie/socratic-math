@@ -6,7 +6,7 @@
 **Nusantara Edu-Edge • Hybrid On-Device & Cloud Math Tutor for Kurikulum Merdeka**
 
 [![Live Web App](https://img.shields.io/badge/%F0%9F%8C%90_Live_Web_App-socratic--math--38887.web.app-059669?style=for-the-badge)](https://socratic-math-38887.web.app/)
-[![Download Android APK](https://img.shields.io/badge/%F0%9F%93%B1_Android_APK-Download_Latest_Release-1d4ed8?style=for-the-badge)](https://github.com/hakimrie/socratic-math/releases/tag/v1.0.1)
+[![Download Android APK](https://img.shields.io/badge/%F0%9F%93%B1_Android_APK-Download_Latest_Release-1d4ed8?style=for-the-badge)](https://github.com/hakimrie/socratic-math/releases/tag/v1.1.0)
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Firebase AI Logic](https://img.shields.io/badge/Firebase_AI_Logic-Gemini_Nano_%E2%86%94_Cloud-10b981)](https://firebase.google.com/docs/ai-logic)
@@ -103,6 +103,11 @@ flowchart LR
 - **Firebase App Check:** Enforces **Play Integrity** on production-signed Android builds (`BuildConfig.USE_DEBUG_APP_CHECK = false`) and **reCAPTCHA Enterprise** on Firebase Hosting Web.
 - **Hardened Cloud Firestore Rules:** [`firestore.rules`](firestore.rules) enforces default-deny access, strict UID ownership, immutable RBAC fields (`uid`, `role`, `teacherId`, `studentId`, `createdAt`), and verified classroom teacher membership.
 
+### 5. 🧩 Agentic Generative UI (A2UI v1.0 Custom Catalog — Cloud Turns)
+- **Cross-Platform `guru_sobat_math_v1` Catalog:** Declarative [A2UI](https://a2ui.org/) surfaces emitted by Cloud Gemini turns and rendered natively in **Jetpack Compose** (`A2uiSurfaceView`) on Android and **Zero-Build Vanilla JS + KaTeX** (`GuruSobatA2UI`) on Web.
+- **Interactive Pedagogical Micro-Widgets:** Supports `MathKatexCard` (highlighted formula cards), `SocraticStepChoice` (diagnostic step-selection chips), `EquationFillBlank` (inline equation input with two-way `dataModel` binding), and `HintAccordion` (collapsible progressive hints).
+- **Cloud-Only Isolation & Safe Fallback:** Strictly isolated to `IN_CLOUD` / `CLOUD_VISION` turns so on-device **Gemini Nano** stays fast and unaffected; strips in-progress ```` ```a2ui ```` blocks during streaming and degrades silently to plain Socratic text on malformed payloads.
+
 ---
 
 ## 📂 Repository Structure
@@ -112,6 +117,9 @@ socratic-math/
 ├── android/                                  # Native Android app (Kotlin + Jetpack Compose)
 │   └── app/src/main/kotlin/id/gurusobat/socraticmath/
 │       ├── MainActivity.kt                   # Auth gate, RBAC navigation, animated bottom bar
+│       ├── a2ui/
+│       │   ├── A2uiCatalog.kt                # A2UI v1.0 protocol parser & guru_sobat_math_v1 spec
+│       │   └── A2uiSurfaceRenderer.kt        # Jetpack Compose renderer for A2UI surfaces
 │       ├── data/
 │       │   ├── AppStrings.kt                 # Bilingual ID / EN string resources
 │       │   ├── AuthRepository.kt             # Credential Manager, Firebase Auth, Firestore & 3T profile
@@ -127,6 +135,7 @@ socratic-math/
 │           ├── StudentWorkspaceScreen.kt     # Socratic chat, stepper, math keyboard & 240Hz Scratchpad
 │           └── TeacherAndSettingsScreens.kt  # Teacher diagnostics, Co-Pilot & AI mode preferences
 ├── frontend/                                 # Serverless Web UI (Firebase JS SDK v13.4 + KaTeX)
+│   └── js/a2ui-catalog.js                    # Zero-dependency Web A2UI v1.0 renderer & parser
 ├── backend/                                  # Optional local FastAPI + Hybrid RAG + Ollama server
 ├── docs/screenshots/                         # Android & Web product screenshots
 ├── play-store-assets/                        # 512x512 App Icon & 1024x500 Feature Graphic
