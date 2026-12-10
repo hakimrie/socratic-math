@@ -143,6 +143,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import id.gurusobat.socraticmath.a2ui.A2uiActionEvent
+import id.gurusobat.socraticmath.a2ui.A2uiSurfaceView
 import id.gurusobat.socraticmath.data.ChatMessage
 import id.gurusobat.socraticmath.data.InferenceSourceType
 import id.gurusobat.socraticmath.data.KurikulumFase
@@ -313,6 +315,11 @@ fun StudentWorkspaceScreen(
                                     avatarState = bubbleAvatarState,
                                     isExpectedLocal = viewModel.isExpectedLocalInference,
                                     isSpeaking = viewModel.isSpeaking && viewModel.speakingMessageId == msg.id,
+                                    isStreamingAny = viewModel.isStreaming,
+                                    onA2uiAction = { event ->
+                                        haptics.softTick()
+                                        viewModel.handleA2uiAction(event)
+                                    },
                                     onSpeak = {
                                         haptics.softTick()
                                         viewModel.speakMessage(msg.id, msg.text)
@@ -963,6 +970,8 @@ private fun ChatBubbleItem(
     avatarState: TutorAvatarState,
     isExpectedLocal: Boolean,
     isSpeaking: Boolean,
+    isStreamingAny: Boolean,
+    onA2uiAction: (A2uiActionEvent) -> Unit,
     onSpeak: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -1042,6 +1051,15 @@ private fun ChatBubbleItem(
                         style = MaterialTheme.typography.bodyMedium,
                         color = GuruSobatColors.TintaSamudra
                     )
+
+                    if (!message.isStreaming && message.a2uiSurface != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        A2uiSurfaceView(
+                            surface = message.a2uiSurface,
+                            enabled = !isStreamingAny,
+                            onAction = onA2uiAction
+                        )
+                    }
                 }
 
                 // Stitch Bottom Footer Strip (Pedagogical Direction + TTS Speaker; hidden on welcome card)

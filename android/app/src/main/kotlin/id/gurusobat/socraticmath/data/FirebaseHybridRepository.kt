@@ -25,6 +25,7 @@ import com.google.firebase.remoteconfig.remoteConfig
 import com.google.firebase.remoteconfig.remoteConfigSettings
 import id.gurusobat.socraticmath.BuildConfig
 import id.gurusobat.socraticmath.R
+import id.gurusobat.socraticmath.a2ui.A2uiCatalogSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -424,18 +425,12 @@ class FirebaseHybridRepository(private val context: Context) {
             return@flow
         }
 
-        val systemInstructionText = SocraticGuardrailEngine.buildSystemPrompt(scaffolding, language)
+        val baseSystemInstruction = SocraticGuardrailEngine.buildSystemPrompt(scaffolding, language)
         var hasEmitted = false
         try {
             val mode = mapInferenceMode(effectiveModeOption)
             val aiService = Firebase.ai(app = app, backend = GenerativeBackend.googleAI())
             val onDeviceConfig = buildResolvedOnDeviceConfig(app, mode)
-
-            val model = aiService.generativeModel(
-                modelName = cloudModelName,
-                systemInstruction = content { text(systemInstructionText) },
-                onDeviceConfig = onDeviceConfig
-            )
 
             // Exclude the initial static welcome greeting (`dropWhile { !it.isUser }`) so on-device
             // Gemini Nano keeps a tight, high-signal context window.
@@ -445,6 +440,19 @@ class FirebaseHybridRepository(private val context: Context) {
 
             val useSinglePromptForNano = mode == InferenceMode.ONLY_ON_DEVICE ||
                 (mode == InferenceMode.PREFER_ON_DEVICE && lastKnownOnDeviceAvailable)
+
+            // Isolate A2UI custom catalog directive strictly to Cloud turns so On-Device Nano stays lean.
+            val systemInstructionText = if (!useSinglePromptForNano && mode != InferenceMode.ONLY_ON_DEVICE) {
+                "$baseSystemInstruction\n\n${A2uiCatalogSpec.buildCloudPromptDirective(language == AppLanguage.EN)}"
+            } else {
+                baseSystemInstruction
+            }
+
+            val model = aiService.generativeModel(
+                modelName = cloudModelName,
+                systemInstruction = content { text(systemInstructionText) },
+                onDeviceConfig = onDeviceConfig
+            )
 
             val responseFlow = if (useSinglePromptForNano) {
                 val recentTurns = dialogueTurns.takeLast(4)
@@ -512,10 +520,16 @@ class FirebaseHybridRepository(private val context: Context) {
         bitmap: Bitmap,
         language: AppLanguage = appLanguage
     ): Pair<String, InferenceSourceType> {
-        val systemInstructionText = SocraticGuardrailEngine.buildSystemPrompt(
-            scaffolding = ScaffoldingLevel.ADAPTIVE,
-            language = language
-        )
+        val systemInstructionText = buildString {
+            append(
+                SocraticGuardrailEngine.buildSystemPrompt(
+                    scaffolding = ScaffoldingLevel.ADAPTIVE,
+                    language = language
+                )
+            )
+            append("\n\n")
+            append(A2uiCatalogSpec.buildCloudPromptDirective(language == AppLanguage.EN))
+        }
         val app = ensureFirebaseApp()
         if (app != null) {
             try {

@@ -724,8 +724,13 @@ const FirebaseHybridAI = {
 
       recordTurnStat({ faseId, topicName, isGuardrail: false });
       const { ai, cfg } = ensureAI();
-      const systemInstruction = buildSocraticSystemPrompt(faseId, topicName, scaffoldingLevel);
+      const baseSystemInstruction = buildSocraticSystemPrompt(faseId, topicName, scaffoldingLevel);
       const mode = await resolveEffectiveInferenceMode(cfg.inferenceMode);
+      const isCloudOnlyOrPreferred = mode === InferenceMode.ONLY_IN_CLOUD || mode === InferenceMode.PREFER_IN_CLOUD;
+      const isEn = window.I18nManager?.getLang?.() === "en";
+      const systemInstruction = (isCloudOnlyOrPreferred && window.GuruSobatA2UI?.buildCloudPromptDirective)
+        ? `${baseSystemInstruction}\n\n${window.GuruSobatA2UI.buildCloudPromptDirective(isEn)}`
+        : baseSystemInstruction;
 
       const model = getGenerativeModel(
         ai,
@@ -785,7 +790,11 @@ const FirebaseHybridAI = {
   async analyzeMultimodal({ faseId, topicName, prompt, imageFile }) {
     await autoInitFromHosting();
     const { ai, cfg } = ensureAI();
-    const systemInstruction = buildSocraticSystemPrompt(faseId, topicName, "adaptive");
+    const baseSystemInstruction = buildSocraticSystemPrompt(faseId, topicName, "adaptive");
+    const isEn = window.I18nManager?.getLang?.() === "en";
+    const systemInstruction = window.GuruSobatA2UI?.buildCloudPromptDirective
+      ? `${baseSystemInstruction}\n\n${window.GuruSobatA2UI.buildCloudPromptDirective(isEn)}`
+      : baseSystemInstruction;
 
     const model = getGenerativeModel(
       ai,

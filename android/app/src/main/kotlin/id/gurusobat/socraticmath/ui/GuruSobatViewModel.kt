@@ -19,6 +19,8 @@ import com.google.firebase.firestore.ListenerRegistration
 import id.gurusobat.socraticmath.data.AppLanguage
 import id.gurusobat.socraticmath.data.AuthRepository
 import id.gurusobat.socraticmath.data.ChatHistoryRepository
+import id.gurusobat.socraticmath.a2ui.A2uiActionEvent
+import id.gurusobat.socraticmath.a2ui.A2uiProtocolParser
 import id.gurusobat.socraticmath.data.ChatMessage
 import id.gurusobat.socraticmath.data.FirebaseHybridRepository
 import id.gurusobat.socraticmath.data.GoogleSignInOutcome
@@ -791,8 +793,9 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                     activeStreamingSource = source
                     val idx = messages.indexOfFirst { it.id == assistantId }
                     if (idx >= 0) {
+                        val streamingSafeText = A2uiProtocolParser.stripStreamingA2uiBlock(accumulated)
                         messages[idx] = messages[idx].copy(
-                            text = SocraticGuardrailEngine.formatMathTextForDisplay(accumulated),
+                            text = SocraticGuardrailEngine.formatMathTextForDisplay(streamingSafeText),
                             sourceType = source,
                             isStreaming = true
                         )
@@ -800,13 +803,23 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                 }
 
                 val elapsed = System.currentTimeMillis() - startMs
+                val isCloudTurn = finalSource == InferenceSourceType.IN_CLOUD ||
+                    finalSource == InferenceSourceType.CLOUD_VISION
+                val parsed = if (isCloudTurn) {
+                    A2uiProtocolParser.extractAndParse(accumulated)
+                } else {
+                    null
+                }
+                val finalDisplayText = parsed?.cleanText
+                    ?: A2uiProtocolParser.stripStreamingA2uiBlock(accumulated)
                 val idx = messages.indexOfFirst { it.id == assistantId }
                 if (idx >= 0) {
                     messages[idx] = messages[idx].copy(
-                        text = SocraticGuardrailEngine.formatMathTextForDisplay(accumulated),
+                        text = SocraticGuardrailEngine.formatMathTextForDisplay(finalDisplayText),
                         sourceType = finalSource,
                         isStreaming = false,
-                        latencyMs = elapsed
+                        latencyMs = elapsed,
+                        a2uiSurface = parsed?.surface
                     )
                 }
 
@@ -890,13 +903,18 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                     language = appLanguage
                 )
                 val elapsed = System.currentTimeMillis() - startMs
+                val isCloudTurn = source == InferenceSourceType.IN_CLOUD ||
+                    source == InferenceSourceType.CLOUD_VISION
+                val parsed = if (isCloudTurn) A2uiProtocolParser.extractAndParse(reply) else null
+                val finalDisplayText = parsed?.cleanText ?: reply
                 val idx = messages.indexOfFirst { it.id == assistantId }
                 if (idx >= 0) {
                     messages[idx] = messages[idx].copy(
-                        text = reply,
+                        text = SocraticGuardrailEngine.formatMathTextForDisplay(finalDisplayText),
                         sourceType = source,
                         isStreaming = false,
-                        latencyMs = elapsed
+                        latencyMs = elapsed,
+                        a2uiSurface = parsed?.surface
                     )
                 }
             } finally {
@@ -905,6 +923,11 @@ class GuruSobatViewModel(application: Application) : AndroidViewModel(applicatio
                 persistActiveSessionToStorage()
             }
         }
+    }
+
+    fun handleA2uiAction(event: A2uiActionEvent) {
+        if (event.userMessageText.isBlank()) return
+        sendStudentMessage(event.userMessageText)
     }
 
     fun renderWhiteboardAndSend(maxDimensionPx: Int = 1280) {
