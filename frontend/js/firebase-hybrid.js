@@ -681,6 +681,11 @@ const FirebaseHybridAI = {
   getOverviewStats,
   getHeatmapStats,
 
+  getFirebaseApp() {
+    ensureAI();
+    return _firebaseApp;
+  },
+
   isConfigured() {
     const cfg = loadStoredConfig();
     return Boolean(
@@ -705,9 +710,16 @@ const FirebaseHybridAI = {
       const guardrail = evaluateGuardrail(lastUserMsg);
 
       if (guardrail.isBlocked) {
+        const activeStudentName = window.GuruSobatAuth?.getDisplayName?.() || "Siswa Merdeka (Web)";
         recordTurnStat({ faseId, topicName, isGuardrail: true });
         recordLocalAlert({
-          studentName: "Siswa Merdeka (Web)",
+          studentName: activeStudentName,
+          faseId,
+          topicName,
+          alertType: "answer_extraction",
+          description: `Mencoba meminta jawaban instan pada pesan: "${lastUserMsg}"`
+        });
+        window.GuruSobatAuth?.syncStudentAlertToFirestore?.({
           faseId,
           topicName,
           alertType: "answer_extraction",

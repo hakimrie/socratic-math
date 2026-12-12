@@ -308,8 +308,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
 
-    if (targetViewId === 'view-teacher' && window.TeacherDashboard) {
-      window.TeacherDashboard.refreshAll();
+    if (targetViewId === 'view-teacher') {
+      window.GuruSobatAuth?.updateAuthUI?.();
+      if (window.TeacherDashboard && window.GuruSobatAuth?.isTeacher?.()) {
+        window.TeacherDashboard.refreshAll();
+      }
     }
     if (targetViewId === 'view-student' && window.StudentApp) {
       setTimeout(() => window.StudentApp.resizeCanvas(), 80);
@@ -359,6 +362,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // Initialize Submodules in parallel so static hosting renders Problem Bank & Model Badge immediately
+  if (window.GuruSobatAuth) {
+    await window.GuruSobatAuth.init().catch(() => {});
+  }
   await Promise.allSettled([
     window.SettingsManager ? window.SettingsManager.init() : Promise.resolve(),
     window.StudentApp ? window.StudentApp.init() : Promise.resolve(),

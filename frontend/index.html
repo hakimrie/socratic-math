@@ -101,6 +101,12 @@
         <span>✏️</span> <span class="hidden sm:inline">Papan Coretan</span>
       </button>
 
+      <!-- Account / Role Auth Pill (Hybrid Student Guest + Teacher Login) -->
+      <button id="btn-auth-account" type="button" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-xl border border-slate-200 font-semibold flex items-center gap-1.5 transition cursor-pointer" title="Kelola akun Siswa atau Guru">
+        <span id="auth-account-icon">👤</span>
+        <span id="auth-account-label" class="hidden sm:inline">Siswa (Tamu) • Masuk</span>
+      </button>
+
       <!-- Active Model Indicator (Clickable to switch settings) -->
       <div id="active-model-badge" title="Klik untuk beralih konfigurasi model AI" class="cursor-pointer status-pill bg-slate-100 hover:bg-slate-200/90 border border-slate-200 text-slate-700 transition">
         <span class="w-2 h-2 rounded-full bg-slate-400"></span>
@@ -515,14 +521,59 @@
     <!-- VIEW 2: PORTAL & DIAGNOSTIK GURU (TEACHER DASHBOARD)     -->
     <!-- ======================================================== -->
     <section id="view-teacher" class="hidden h-full overflow-y-auto p-4 md:p-8 bg-slate-50 dots-pattern">
-      <div class="max-w-5xl mx-auto space-y-6">
+      <!-- Teacher Auth Gate (Shown when unauthenticated or signed in as Student) -->
+      <div id="teacher-auth-gate" class="max-w-lg mx-auto my-8 bg-white p-7 rounded-3xl border border-slate-200/90 shadow-subtle text-center space-y-5">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-3xl">
+          🔐
+        </div>
+
+        <div id="teacher-gate-signin" class="space-y-4">
+          <div>
+            <h2 class="font-display font-bold text-slate-900 text-lg">Portal Khusus Guru</h2>
+            <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+              Dashboard Diagnostik, Peringatan Intervensi Siswa, dan Lesson Co-Pilot hanya dapat diakses setelah masuk dengan akun <strong>Guru</strong>.
+            </p>
+          </div>
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+            <button id="btn-teacher-gate-login" type="button" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-sm cursor-pointer">
+              👩‍🏫 Masuk sebagai Guru
+            </button>
+            <button id="btn-teacher-gate-register" type="button" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition border border-slate-200 cursor-pointer">
+              Daftar Akun Guru
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-400">
+            Siswa tetap dapat belajar langsung di Ruang Belajar Siswa tanpa login.
+          </p>
+        </div>
+
+        <div id="teacher-gate-wrong-role" class="hidden space-y-4">
+          <div>
+            <h2 class="font-display font-bold text-slate-900 text-lg">Akses Terbatas untuk Guru</h2>
+            <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+              Anda saat ini masuk sebagai <strong id="teacher-gate-student-name" class="text-slate-800">Siswa</strong> (Peran: Siswa). Portal &amp; Diagnostik Guru hanya tersedia untuk akun Guru.
+            </p>
+          </div>
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+            <button id="btn-teacher-gate-switch" type="button" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-sm cursor-pointer">
+              Keluar &amp; Masuk Akun Guru
+            </button>
+            <button id="btn-teacher-gate-back-student" type="button" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition border border-slate-200 cursor-pointer">
+              Kembali ke Ruang Siswa
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="teacher-dashboard-content" class="hidden max-w-5xl mx-auto space-y-6">
         
         <!-- Header -->
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200/90 shadow-subtle">
           <div>
-            <div class="flex items-center gap-2 mb-1">
+            <div class="flex flex-wrap items-center gap-2 mb-1">
               <span class="text-2xl">👩‍🏫</span>
               <h2 class="font-display font-bold text-slate-900 text-xl">Dashboard Diagnostik & Intervensi Guru</h2>
+              <span id="teacher-profile-badge" class="hidden text-[11px] font-semibold bg-emerald-50 text-emerald-800 px-2.5 py-0.5 rounded-full border border-emerald-200"></span>
             </div>
             <p class="text-xs text-slate-500 max-w-2xl">
               Pantau kebuntuan kognitif siswa dan upaya pintas jawaban secara real-time. Otomasi perancangan Modul Ajar dan asesmen formatif Kurikulum Merdeka.
@@ -959,10 +1010,189 @@
     </form>
   </dialog>
 
+  <!-- ROLE-BASED AUTHENTICATION MODAL (STUDENT OPTIONAL + TEACHER REQUIRED) -->
+  <dialog id="auth-modal" class="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl max-w-md w-[calc(100%-2rem)] text-slate-800 m-auto backdrop:bg-slate-900/40 backdrop:backdrop-blur-xs" aria-labelledby="auth-modal-title">
+    <div class="flex items-center justify-between mb-4">
+      <div class="flex items-center gap-2">
+        <span class="text-xl">🛡️</span>
+        <h2 id="auth-modal-title" class="font-display font-bold text-base text-slate-900">Akun Guru-Sobat</h2>
+      </div>
+      <button id="btn-close-auth-modal" type="button" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-sm font-bold cursor-pointer" aria-label="Tutup">&times;</button>
+    </div>
+
+    <div id="auth-reason-banner" class="hidden mb-4 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 leading-relaxed"></div>
+    <div id="auth-error-msg" class="hidden mb-4 p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium"></div>
+
+    <!-- Panel 1: Login / Register Forms -->
+    <div id="auth-panel-forms" class="space-y-4">
+      <button id="btn-auth-google" type="button" class="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-semibold flex items-center justify-center gap-2 transition shadow-2xs cursor-pointer">
+        <span>🔑</span>
+        <span>Lanjutkan dengan Google / belajar.id</span>
+      </button>
+
+      <div class="flex items-center gap-2 text-[11px] text-slate-400">
+        <div class="flex-1 h-px bg-slate-200"></div>
+        <span>atau gunakan email</span>
+        <div class="flex-1 h-px bg-slate-200"></div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+        <button id="auth-tab-login" type="button" class="py-1.5 rounded-lg bg-white text-slate-900 shadow-2xs transition cursor-pointer">Masuk</button>
+        <button id="auth-tab-register" type="button" class="py-1.5 rounded-lg text-slate-500 transition cursor-pointer">Daftar Baru</button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="auth-form-login" class="space-y-3">
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Email</label>
+          <input id="auth-login-email" type="email" required placeholder="nama@sekolah.sch.id" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Kata Sandi</label>
+          <input id="auth-login-password" type="password" required placeholder="••••••••" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition cursor-pointer">
+          Masuk
+        </button>
+      </form>
+
+      <!-- Register Form -->
+      <form id="auth-form-register" class="hidden space-y-3">
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nama Lengkap</label>
+          <input id="auth-reg-name" type="text" required placeholder="Ibu Sari / Budi Santoso" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Peran</label>
+            <select id="auth-reg-role" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="student">🎓 Siswa</option>
+              <option value="teacher">👩‍🏫 Guru</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Kode Kelas</label>
+            <input id="auth-reg-class" type="text" value="SMP1-7B" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Sekolah</label>
+            <input id="auth-reg-school" type="text" value="SMP Negeri 1" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Fase</label>
+            <select id="auth-reg-fase" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="Fase A">Fase A (SD 1-2)</option>
+              <option value="Fase B">Fase B (SD 3-4)</option>
+              <option value="Fase C">Fase C (SD 5-6)</option>
+              <option value="Fase D" selected>Fase D (SMP)</option>
+              <option value="Fase E">Fase E (SMA 10)</option>
+              <option value="Fase F">Fase F (SMA 11-12)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Email</label>
+          <input id="auth-reg-email" type="email" required placeholder="nama@sekolah.sch.id" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Kata Sandi (min. 6 karakter)</label>
+          <input id="auth-reg-password" type="password" required minlength="6" placeholder="••••••••" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition cursor-pointer">
+          Buat Akun
+        </button>
+      </form>
+
+      <!-- Local Dev Fallback (Shown only when Firebase Web config is not active) -->
+      <div id="auth-local-dev-box" class="hidden pt-3 border-t border-slate-200 space-y-2">
+        <p class="text-[11px] text-slate-500">
+          Mode Dev Lokal (Firebase Web belum dikonfigurasi):
+        </p>
+        <button id="btn-auth-local-teacher" type="button" class="w-full py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-semibold transition cursor-pointer">
+          🛠️ Masuk sebagai Guru Lokal (Dev)
+        </button>
+      </div>
+    </div>
+
+    <!-- Panel 2: Complete Google Profile -->
+    <div id="auth-panel-complete" class="hidden space-y-3">
+      <p class="text-xs text-slate-600 leading-relaxed">
+        Lengkapi peran Kurikulum Merdeka Anda untuk menyelesaikan pendaftaran Google:
+      </p>
+      <form id="auth-form-complete" class="space-y-3">
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nama Tampilan</label>
+          <input id="auth-complete-name" type="text" required class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Peran</label>
+            <select id="auth-complete-role" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="student">🎓 Siswa</option>
+              <option value="teacher">👩‍🏫 Guru</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Kode Kelas</label>
+            <input id="auth-complete-class" type="text" value="SMP1-7B" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Sekolah</label>
+            <input id="auth-complete-school" type="text" value="SMP Negeri 1" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Fase</label>
+            <select id="auth-complete-fase" class="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="Fase A">Fase A (SD 1-2)</option>
+              <option value="Fase B">Fase B (SD 3-4)</option>
+              <option value="Fase C">Fase C (SD 5-6)</option>
+              <option value="Fase D" selected>Fase D (SMP)</option>
+              <option value="Fase E">Fase E (SMA 10)</option>
+              <option value="Fase F">Fase F (SMA 11-12)</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition cursor-pointer">
+          Simpan Profil &amp; Lanjutkan
+        </button>
+      </form>
+    </div>
+
+    <!-- Panel 3: Signed-in Account Info -->
+    <div id="auth-panel-account" class="hidden space-y-4">
+      <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+        <div class="flex justify-between">
+          <span class="text-slate-500">Nama</span>
+          <span id="auth-account-detail-name" class="font-bold text-slate-900">-</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Email</span>
+          <span id="auth-account-detail-email" class="font-medium text-slate-700">-</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Peran</span>
+          <span id="auth-account-detail-role" class="font-semibold text-emerald-700">-</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Kelas &amp; Sekolah</span>
+          <span id="auth-account-detail-class" class="font-medium text-slate-700">-</span>
+        </div>
+      </div>
+      <button id="btn-auth-signout" type="button" class="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition cursor-pointer">
+        Keluar dari Akun
+      </button>
+    </div>
+  </dialog>
+
   <!-- APPLICATION SCRIPTS -->
   <script src="./js/i18n.js?v=1.1"></script>
   <script src="./js/a2ui-catalog.js?v=1.0"></script>
-  <script type="module" src="./js/firebase-hybrid.js?v=2.5"></script>
+  <script type="module" src="./js/firebase-hybrid.js?v=2.6"></script>
+  <script type="module" src="./js/auth.js?v=1.0"></script>
   <script src="./js/student.js?v=5.2"></script>
   <script src="./js/teacher.js?v=4.5"></script>
   <script src="./js/settings.js?v=5.7"></script>

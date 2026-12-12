@@ -1,18 +1,35 @@
 // Teacher Diagnostic Dashboard and Lesson Co-Pilot Logic
 const TeacherDashboard = {
+  async getAuthHeaders(extra = {}) {
+    const headers = { ...extra };
+    const token = await window.GuruSobatAuth?.getIdToken?.();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    return headers;
+  },
+
   async init() {
-    await this.refreshAll();
     this.bindEvents();
-    // Poll updates every 15 seconds if view is active
+    if (window.GuruSobatAuth?.isTeacher?.()) {
+      await this.refreshAll();
+    }
+    window.addEventListener('guru-sobat-auth-changed', (e) => {
+      if (e.detail?.isTeacher) {
+        this.refreshAll();
+      }
+    });
+    // Poll updates every 15 seconds if view is active and user is an authenticated teacher
     setInterval(() => {
       const teacherView = document.getElementById('view-teacher');
-      if (teacherView && !teacherView.classList.contains('hidden')) {
+      if (teacherView && !teacherView.classList.contains('hidden') && window.GuruSobatAuth?.isTeacher?.()) {
         this.refreshAll();
       }
     }, 15000);
   },
 
   async refreshAll() {
+    if (!window.GuruSobatAuth?.isTeacher?.()) return;
     await Promise.all([
       this.loadOverview(),
       this.loadAlerts(),
@@ -25,7 +42,9 @@ const TeacherDashboard = {
       let data = null;
       if (!window.isStaticFirebaseHosting?.()) {
         try {
-          const res = await fetch('/api/teacher/overview');
+          const res = await fetch('/api/teacher/overview', {
+            headers: await this.getAuthHeaders()
+          });
           const ctype = res.headers.get('content-type') || '';
           if (res.ok && ctype.includes('json')) {
             data = await res.json();
@@ -58,12 +77,21 @@ const TeacherDashboard = {
       let isLocalFallback = false;
       if (!window.isStaticFirebaseHosting?.()) {
         try {
-          const res = await fetch('/api/teacher/alerts');
+          const res = await fetch('/api/teacher/alerts', {
+            headers: await this.getAuthHeaders()
+          });
           const ctype = res.headers.get('content-type') || '';
           if (res.ok && ctype.includes('json')) {
             alerts = await res.json();
           }
         } catch (_) {}
+      }
+
+      if (!alerts && window.GuruSobatAuth?.fetchTeacherClassroomAlerts) {
+        const fsAlerts = await window.GuruSobatAuth.fetchTeacherClassroomAlerts();
+        if (fsAlerts && fsAlerts.length > 0) {
+          alerts = fsAlerts;
+        }
       }
 
       if (!alerts && window.FirebaseHybridAI?.getLocalAlerts) {
@@ -127,11 +155,16 @@ const TeacherDashboard = {
       container.querySelectorAll('.btn-resolve').forEach(btn => {
         btn.addEventListener('click', async (e) => {
           const alertId = e.target.getAttribute('data-id');
-          if (isLocalFallback || String(alertId).startsWith('alert_') || String(alertId).startsWith('seed_')) {
+          if (String(alertId).startsWith('fs_')) {
+            await window.GuruSobatAuth?.resolveTeacherClassroomAlert?.(alertId.replace(/^fs_/, ''));
+          } else if (isLocalFallback || String(alertId).startsWith('alert_') || String(alertId).startsWith('seed_')) {
             window.FirebaseHybridAI?.resolveLocalAlert?.(alertId);
           } else {
             try {
-              await fetch(`/api/teacher/alerts/${alertId}/resolve`, { method: 'POST' });
+              await fetch(`/api/teacher/alerts/${alertId}/resolve`, {
+                method: 'POST',
+                headers: await this.getAuthHeaders()
+              });
             } catch (_) {}
           }
           await this.loadAlerts();
@@ -149,7 +182,9 @@ const TeacherDashboard = {
       let data = null;
       if (!window.isStaticFirebaseHosting?.()) {
         try {
-          const res = await fetch('/api/teacher/heatmap');
+          const res = await fetch('/api/teacher/heatmap', {
+            headers: await this.getAuthHeaders()
+          });
           const ctype = res.headers.get('content-type') || '';
           if (res.ok && ctype.includes('json')) {
             data = await res.json();
@@ -248,7 +283,7 @@ const TeacherDashboard = {
             try {
               const res = await fetch('/api/teacher/copilot', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: await this.getAuthHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify({
                   fase_id: fase,
                   topic_name: topic,

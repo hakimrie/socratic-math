@@ -1,11 +1,49 @@
-from fastapi import APIRouter, HTTPException
+import os
+import httpx
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 from typing import Dict, Any, Optional
 
 from backend.diagnostics.tracker import DiagnosticTracker
 from backend.diagnostics.copilot import TeacherCopilot
 
-router = APIRouter(prefix="/api/teacher", tags=["Teacher"])
+
+async def verify_teacher_token(authorization: Optional[str] = Header(default=None)):
+    """Verify Firebase ID token on teacher routes when FIREBASE_WEB_API_KEY is configured."""
+    firebase_api_key = os.getenv("FIREBASE_WEB_API_KEY", "").strip()
+    require_auth = os.getenv("REQUIRE_TEACHER_AUTH", "false").lower() in ("true", "1")
+
+    if not firebase_api_key and not require_auth:
+        return None
+
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Autentikasi guru diperlukan (Bearer token tidak ditemukan).")
+
+    id_token = authorization.split(" ", 1)[1].strip()
+    if not id_token:
+        raise HTTPException(status_code=401, detail="Token autentikasi tidak valid.")
+
+    if firebase_api_key:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.post(
+                f"https://identitytoolkit.googleapis.com/v1/accounts:lookup?key={firebase_api_key}",
+                json={"idToken": id_token},
+            )
+        if resp.status_code != 200:
+            raise HTTPException(status_code=401, detail="Sesi guru tidak valid atau telah kedaluwarsa.")
+        users = resp.json().get("users", [])
+        if not users:
+            raise HTTPException(status_code=401, detail="Akun pengguna tidak ditemukan.")
+        return users[0]
+
+    return {"token_present": True}
+
+
+router = APIRouter(
+    prefix="/api/teacher",
+    tags=["Teacher"],
+    dependencies=[Depends(verify_teacher_token)],
+)
 
 class CopilotRequest(BaseModel):
     fase_id: str
